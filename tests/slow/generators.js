@@ -17,7 +17,7 @@ function rng(seed) {
   return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 2 ** 32; };
 }
 
-const NASTY = ['<', '>', '&', '"', '\\', ' ', '\u0000', 'é', '🚀', '</span>', '<script>', '&lt;', ' ', '\n', ':', '"k":', 'true', 'null', '-1e9'];
+const NASTY = ['<', '>', '&', '"', '\\', '\u2028', '\u0000', 'é', '🚀', '</span>', '<script>', '&lt;', ' ', '\n', ':', '"k":', 'true', 'null', '-1e9'];
 
 function randomValue(r, depth) {
   const k = Math.floor(r() * (depth > 2 ? 5 : 7));
@@ -58,6 +58,67 @@ function fuzz(n, seed) {
       const html = Highlight.json(JSON.stringify(v, null, 2));
       assert.ok(!/<(?!\/?span\b)/.test(html), t);
       assert.strictEqual(html.replace(/<\/?span[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'), JSON.stringify(v, null, 2), t);
+    }
+  }
+  return decoded;
+}
+
+/* Characters that are likely to break a parser: separators, padding, other alphabets, whitespace, control and non-ASCII. */
+const BREAKERS = ['.', '..', '=', '+', '/', '-', '_', ' ', '\n', '\t', '\u0000', '%', '\\', '"', '{', '}', 'é', '🚀', '\ud800', 'Bearer ', 'eyJ'];
+
+/*
+ * Damage a valid token: cut it, drop, repeat, swap or insert characters, or
+ * mix parts. A third of the time only the signature is damaged, so the token
+ * still decodes and the signature check gets broken input too.
+ */
+function breakToken(r, token) {
+  const pick = (list) => list[Math.floor(r() * list.length)];
+  if (r() < 0.35 && token.split('.').length === 3) {
+    const [h, p, s] = token.split('.');
+    const cut = Math.floor(r() * (s.length + 1));
+    const sigs = [s.slice(0, cut), s.slice(0, cut) + pick(['A', '-', '_', 'AA', 'AAA']) + s.slice(cut), s.slice(cut) + s.slice(0, cut), ''];
+    return h + '.' + p + '.' + pick(sigs);
+  }
+  const at = () => Math.floor(r() * (token.length + 1));
+  let t = token;
+  for (let i = 1 + Math.floor(r() * 3); i > 0; i--) {
+    const k = Math.floor(r() * 7);
+    const p = at();
+    if (k === 0) t = t.slice(0, p);
+    else if (k === 1) t = t.slice(0, p) + t.slice(p + 1 + Math.floor(r() * 5));
+    else if (k === 2) t = t.slice(0, p) + pick(BREAKERS) + t.slice(p);
+    else if (k === 3) t = t.slice(0, p) + String.fromCharCode(Math.floor(r() * 0x3000)) + t.slice(p + 1);
+    else if (k === 4) t = t.slice(p) + t.slice(0, p);
+    else if (k === 5) t = t.split('.').reverse().join('.');
+    else t = t + '.' + t.slice(0, p);
+  }
+  return t;
+}
+
+/*
+ * Decode n broken tokens: Jwt.decode never throws, decoded ones give string
+ * warnings and safe highlighting, and every signature check either answers or
+ * rejects with a UserError. Returns how many decoded.
+ */
+async function fuzzBroken(n, seed, tokens, key) {
+  const r = rng(seed);
+  let decoded = 0;
+  for (let i = 0; i < n; i++) {
+    const t = breakToken(r, tokens[i % tokens.length]);
+    let d;
+    try { d = Jwt.decode(t); } catch (e) { assert.fail('decode threw ' + e + ' for ' + JSON.stringify(t)); }
+    if (d.empty || d.error) continue;
+    decoded++;
+    Checks.warnings(d).forEach((w) => assert.strictEqual(typeof w, 'string'));
+    for (const v of [d.header, d.payload]) {
+      const html = Highlight.json(JSON.stringify(v, null, 2));
+      assert.ok(!/<(?!\/?span\b)/.test(html), t);
+    }
+    try {
+      const ok = await Verify.checkSignature(d, key, r() < 0.2);
+      assert.strictEqual(typeof ok, 'boolean');
+    } catch (e) {
+      assert.ok(e instanceof B64.UserError, 'checkSignature threw ' + e + ' for ' + JSON.stringify(t));
     }
   }
   return decoded;
@@ -119,4 +180,4 @@ async function keyMatrix(types) {
   return checked;
 }
 
-module.exports = { fuzz, keyMatrix, KEY_TYPES };
+module.exports = { fuzz, fuzzBroken, keyMatrix, KEY_TYPES };

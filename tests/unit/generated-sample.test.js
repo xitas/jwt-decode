@@ -3,10 +3,16 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { fuzz, keyMatrix } = require('../slow/generators.js');
+const { fuzz, fuzzBroken, keyMatrix } = require('../slow/generators.js');
+const { fixtures } = require('./helpers.js');
+const { HS_SECRET } = require('../fixtures/cases.js');
 
 test('300 random tokens decode safely', () => {
   assert.ok(fuzz(300, 99) > 150);
+});
+
+test('300 broken tokens never throw', async () => {
+  assert.ok(await fuzzBroken(300, 99, fixtures.cases.map((c) => c.token), HS_SECRET) > 60);
 });
 
 test('RS, PS and ES keys against every algorithm', async () => {
