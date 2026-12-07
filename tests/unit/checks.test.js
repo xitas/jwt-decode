@@ -6,7 +6,9 @@ const { load, fixtures, baseline } = require('./helpers.js');
 const Jwt = load('jwt.js');
 const Checks = load('checks.js');
 
-const w = (header, payload) => Checks.warnings({ header, payload });
+/* The text of each finding, in the order the page lists them. */
+const texts = (d, ctx) => Checks.findings(d, ctx).map((f) => f.text);
+const w = (header, payload) => texts({ header, payload });
 const OK = { exp: 1780000000 };
 
 const NO_ALG = 'The header has no "alg" value, so the signing algorithm is unknown.';
@@ -15,12 +17,23 @@ const NO_EXP = 'There is no "exp" claim, so this token never expires.';
 const notNumber = (k, type) => 'The "' + k + '" claim should be a number of seconds, but it is ' + type + '.';
 const millis = (k) => 'The "' + k + '" claim looks like milliseconds. JWT times are in seconds.';
 
-test('every fixture gives the warnings the page showed', () => {
+test('every fixture gives the findings the page showed', () => {
   for (const c of fixtures.cases) {
     const d = Jwt.decode(c.token);
     if (!d.header) continue;
-    assert.deepStrictEqual(Checks.warnings(d), baseline[c.name].warnings, c.name);
+    const shown = Checks.findings(d, {}).map((f) => f.level + ': ' + f.text);
+    assert.deepStrictEqual(shown.length ? shown : ['No problems found.'], baseline[c.name].findings, c.name);
   }
+});
+
+test('findings are ordered by level, then by the order the checks run', () => {
+  const f = Checks.findings({ header: {}, payload: { iat: 2e12 } }, {});
+  assert.deepStrictEqual(f.map((x) => x.level), ['medium', 'medium', 'medium']);
+  assert.deepStrictEqual(f.map((x) => x.id), ['no-alg', 'no-exp', 'time-milliseconds']);
+  const g = Checks.findings({ header: { alg: 'none' }, payload: {} }, {});
+  assert.deepStrictEqual(g.map((x) => x.id), ['alg-none', 'no-exp']);
+  assert.deepStrictEqual(Checks.LEVELS, ['high', 'medium', 'info']);
+  for (const x of f.concat(g)) assert.deepStrictEqual(Object.keys(x).sort(), ['id', 'level', 'text']);
 });
 
 test('no warnings for a normal token', () => {
@@ -64,7 +77,7 @@ test('time claims in milliseconds, above 1e11 only', () => {
 test('time claims too large to be exact are quoted as written', () => {
   const enc = (s) => Buffer.from(s).toString('base64url');
   const d = Jwt.decode(enc('{"alg":"HS256"}') + '.' + enc('{"exp":99999999999999999999,"iat":12345678901234567890}') + '.');
-  assert.deepStrictEqual(Checks.warnings(d), [
+  assert.deepStrictEqual(texts(d), [
     'The "exp" claim, 99999999999999999999, is too large to be exact, so time checks read it as 100000000000000000000.',
     'The "iat" claim, 12345678901234567890, is too large to be exact, so time checks read it as 12345678901234567000.'
   ]);
@@ -76,9 +89,11 @@ test('time claims too large to be exact are quoted as written', () => {
 
 test('duplicate keys in the header or payload are named', () => {
   const enc = (s) => Buffer.from(s).toString('base64url');
-  const warn = (h, p) => Checks.warnings(Jwt.decode(enc(h) + '.' + enc(p) + '.'));
+  const warn = (h, p) => texts(Jwt.decode(enc(h) + '.' + enc(p) + '.'));
   assert.deepStrictEqual(warn('{"alg":"HS256","alg":"none"}', '{"exp":1780000000}').slice(0, 1),
-    ['The header has two alg values. Different libraries may read different ones.']);
+    ["This token has two alg values, so it can't be verified safely. Different libraries would read different ones."]);
+  assert.deepStrictEqual(warn('{"alg":"HS256","typ":"a","typ":"b"}', '{"exp":1780000000}'),
+    ['The header has two typ values. Different libraries may read different ones.']);
   assert.deepStrictEqual(warn('{"alg":"HS256"}', '{"exp":1,"exp":2,"exp":3,"exp":4,"exp":5,"exp":6}').slice(0, 1),
     ['The payload has 6 exp values. Different libraries may read different ones.']);
   assert.deepStrictEqual(warn('{"alg":"HS256"}', '{"exp":1780000000,"user":{"role":"a","role":"admin"}}'),

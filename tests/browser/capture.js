@@ -48,8 +48,12 @@ async function readState(page, c) {
   const state = await page.evaluate(() => {
     const $ = (id) => document.getElementById(id);
     return {
-      status: { state: $('status').dataset.state, pill: $('status').querySelector('.pill').textContent, msg: $('status').querySelector('.msg').textContent },
-      warnings: $('warnings').hidden ? [] : Array.from($('warnings').children, (li) => li.textContent),
+      status: {
+        state: $('status').dataset.state, pill: $('status').querySelector('.pill').textContent, msg: $('status').querySelector('.msg').textContent,
+        alerts: Array.from($('status').querySelectorAll('.alert'), (a) => a.textContent)
+      },
+      // Each finding as "level: text"; the note shown when there are none, as it is.
+      findings: Array.from($('findings').children, (li) => (li.dataset.level ? li.dataset.level + ': ' + li.querySelector('.text').textContent : li.textContent)),
       parts: $('parts').hidden ? null : $('parts').innerHTML,
       header: $('headerOut').innerHTML,
       payload: $('payloadOut').innerHTML,

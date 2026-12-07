@@ -200,17 +200,18 @@ test('errors and warnings are shown, and cleared by a good token', async ({ page
   await expect(page.locator('#payloadOut .placeholder')).toHaveText('Fix the token to see the payload.');
   await expect(page.locator('#parts')).toBeHidden();
   await expect(page.locator('#claimsPane')).toBeHidden();
-  await expect(page.locator('#warnings')).toBeHidden();
+  await expect(page.locator('#findings')).toHaveText('Fix the token to run the checks.');
 
   await token.fill(byName('jwe five parts').token);
   await expect(page.locator('#status .msg')).toContainText('encrypted token (JWE)');
 
   await token.fill(byName('times in milliseconds').token);
-  await expect(page.locator('#warnings li')).toHaveCount(3);
-  await expect(page.locator('#warnings li').first()).toHaveText('The "exp" claim looks like milliseconds. JWT times are in seconds.');
+  await expect(page.locator('#findings li[data-level]')).toHaveCount(3);
+  await expect(page.locator('#findings li .text').first()).toHaveText('The "exp" claim looks like milliseconds. JWT times are in seconds.');
 
   await token.fill(byName('alg none').token);
-  await expect(page.locator('#warnings li')).toHaveText([/algorithm is "none"/]);
+  await expect(page.locator('#findings li .text')).toHaveText([/algorithm is "none"/]);
+  await expect(page.locator('#findings li .level')).toHaveText(['High']);
   await expect(page.locator('#sigOut .placeholder')).toHaveText('This token has no signature.');
   await expect(page.locator('#sigMeta')).toHaveText('empty');
 
@@ -218,7 +219,7 @@ test('errors and warnings are shown, and cleared by a good token', async ({ page
   await expect(page.locator('#status')).toHaveAttribute('data-state', 'warn');
   await expect(page.locator('#status .pill')).toHaveText('Expired');
   await expect(page.locator('#claims .tag.bad')).toHaveText('Expired');
-  await expect(page.locator('#warnings')).toBeHidden();
+  await expect(page.locator('#findings')).toHaveText('No problems found.');
 
   await token.fill(byName('not yet active').token);
   await expect(page.locator('#status .pill')).toHaveText('Not active yet');
@@ -228,21 +229,23 @@ test('errors and warnings are shown, and cleared by a good token', async ({ page
   await token.fill(byName('large numbers').token);
   await expect(page.locator('#payloadOut')).toContainText('"id": 12345678901234567890');
   await expect(page.locator('#payloadOut')).toContainText('"ratio": 1.50');
-  await expect(page.locator('#warnings li')).toHaveText([/"exp" claim, 99999999999999999999, is too large to be exact/]);
+  await expect(page.locator('#findings li .text')).toHaveText([/"exp" claim, 99999999999999999999, is too large to be exact/]);
   await expect(page.locator('#claims dd').nth(1)).toHaveText('99999999999999999999Too large to be exact');
 
   // Duplicate keys are warned about by name and marked where they appear.
   // (The last alg is "none", which hides the key box, so clear the key first.)
   await page.locator('#key').fill('');
   await token.fill(byName('duplicate keys').token);
-  await expect(page.locator('#warnings li').first()).toHaveText('The header has two alg values. Different libraries may read different ones.');
+  await expect(page.locator('#findings li .text').first()).toHaveText("This token has two alg values, so it can't be verified safely. Different libraries would read different ones.");
+  await expect(page.locator('#status .alert')).toHaveText(["This token has two alg values, so it can't be verified safely. Different libraries would read different ones."]);
   await expect(page.locator('#headerOut .k.dup')).toHaveText(['"alg"', '"alg"']);
   await expect(page.locator('#payloadOut .k.dup')).toHaveCount(5);
   await expect(page.locator('#headerOut .k.dup').first()).toHaveAttribute('title', /Duplicate key/);
 
   await token.fill(byName('hs256 valid').token);
   await expect(page.locator('#status')).toHaveAttribute('data-state', 'ok');
-  await expect(page.locator('#warnings')).toBeHidden();
+  await expect(page.locator('#findings')).toHaveText('No problems found.');
+  await expect(page.locator('#status .alert')).toHaveCount(0);
 });
 
 test('an error never leaves the previous token on screen', async ({ page }) => {

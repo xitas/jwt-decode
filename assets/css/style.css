@@ -57,7 +57,8 @@
 
 /* Icons for messages: told apart by symbol and wording, not by color. Screen readers skip them. */
 .status[data-state="warn"] .pill::before, .status[data-state="invalid"] .pill::before, .status[data-state="bad"] .pill::before,
-.vresult[data-state="bad"]::before, .vresult[data-state="info"]::before, .warnings li::before, .claims .tag::before {
+.vresult[data-state="bad"]::before, .vresult[data-state="info"]::before, .claims .tag::before,
+.status .alert::before, .findings li[data-level="medium"] .level::before {
   content: "\26A0\FE0E" / "";
   margin-right: 0.4em;
 }
@@ -109,12 +110,25 @@ body {
 .status[data-state="warn"], .status[data-state="invalid"], .status[data-state="bad"] { border-color: var(--line-strong); background: var(--surface-2); }
 .status[data-state="warn"] .pill, .status[data-state="invalid"] .pill, .status[data-state="bad"] .pill { background: var(--solid); color: var(--solid-fg); }
 
-.warnings {
-  list-style: none; margin: 0; padding: 10px 14px;
-  display: flex; flex-direction: column; gap: 4px;
-  background: var(--surface-2); color: var(--fg); border: 1px solid var(--line-strong); border-radius: 8px; font-size: 13px;
+/* Findings too important to miss, under the status message. */
+.status .alert { flex-basis: 100%; font-weight: 500; overflow-wrap: anywhere; }
+.status[data-alert="true"] { border-color: var(--line-strong); background: var(--surface-2); }
+
+/* Security checks: the level is a word with its own icon, never only a color. */
+.checks { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.findings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.findings li { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
+.findings li.empty { display: block; color: var(--muted); }
+.findings .level {
+  font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap;
+  padding: 1px 6px; border-radius: 99px; border: 1px solid var(--line-strong); justify-self: start;
 }
-.warnings li { overflow-wrap: anywhere; }
+.findings li[data-level="high"] .level { background: var(--solid); color: var(--solid-fg); border-color: var(--solid); }
+.findings li[data-level="medium"] .level { background: var(--surface-2); color: var(--fg); }
+.findings li[data-level="info"] .level { color: var(--muted); }
+h2.title { margin: 0; }
+.findings li[data-level="high"] .level::before { content: "\26D4\FE0E" / ""; margin-right: 0.4em; }
+.findings li[data-level="info"] .level::before { content: "\24D8" / ""; margin-right: 0.4em; }
 
 /* Layout */
 .layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }

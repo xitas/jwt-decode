@@ -13,7 +13,7 @@
   const timeStatus = Claims.timeStatus;
 
   const el = {
-    token: $('token'), parts: $('parts'), status: $('status'), warnings: $('warnings'),
+    token: $('token'), parts: $('parts'), status: $('status'), findings: $('findings'),
     btnSample: $('btnSample'), btnClear: $('btnClear'),
     headerOut: $('headerOut').querySelector('code'), payloadOut: $('payloadOut').querySelector('code'), sigOut: $('sigOut').querySelector('code'),
     sigMeta: $('sigMeta'), claimsPane: $('claimsPane'), claims: $('claims'),
@@ -31,11 +31,20 @@
     node.appendChild(span);
   }
 
-  function setStatus(state, pill, text) {
+  /* alerts: findings too important to miss, shown under the message. */
+  function setStatus(state, pill, text, alerts) {
     el.status.dataset.state = state;
     el.status.innerHTML = '<span class="pill"></span><span class="msg"></span>';
     el.status.querySelector('.pill').textContent = pill;
     el.status.querySelector('.msg').textContent = text;
+    (alerts || []).forEach((f) => {
+      const a = document.createElement('span');
+      a.className = 'alert';
+      a.textContent = f.text;
+      el.status.appendChild(a);
+    });
+    if (alerts && alerts.length) el.status.dataset.alert = 'true';
+    else delete el.status.dataset.alert;
   }
 
   /*
@@ -110,14 +119,37 @@
     return s;
   }
 
-  function renderWarnings(list) {
-    el.warnings.innerHTML = '';
-    list.forEach((w) => {
+  const LEVEL_NAMES = { high: 'High', medium: 'Medium', info: 'Info' };
+
+  /* The Security checks list: each finding with its level as a word, or a note when there is nothing to show. */
+  function renderFindings(list, emptyText) {
+    el.findings.innerHTML = '';
+    if (!list.length) {
       const li = document.createElement('li');
-      li.textContent = w;
-      el.warnings.appendChild(li);
+      li.className = 'empty';
+      li.textContent = emptyText;
+      el.findings.appendChild(li);
+      return;
+    }
+    list.forEach((f) => {
+      const li = document.createElement('li');
+      li.dataset.level = f.level;
+      const level = document.createElement('span');
+      level.className = 'level';
+      level.textContent = LEVEL_NAMES[f.level];
+      const text = document.createElement('span');
+      text.className = 'text';
+      text.textContent = f.text;
+      li.append(level, text);
+      el.findings.appendChild(li);
     });
-    el.warnings.hidden = list.length === 0;
+  }
+
+  /* Run every check on the current token and show the results. */
+  function runChecks() {
+    if (!cur) return;
+    cur.findings = Checks.findings(cur, {});
+    renderFindings(cur.findings, 'No problems found.');
   }
 
   /* What the status says about the signature, by the result of the last check (see verify). */
@@ -139,17 +171,18 @@
     const st = timeStatus(d.payload);
     const p = d.payload;
     const sig = SIG_TEXT[sigState];
+    const alerts = (d.findings || []).filter((f) => f.status);
     if (st === 'expired') {
       const info = timeInfo(p.exp);
-      setStatus('warn', 'Expired', 'This token expired ' + (info ? info.rel + ' (' + info.local + ')' : '') + '. ' + sig);
+      setStatus('warn', 'Expired', 'This token expired ' + (info ? info.rel + ' (' + info.local + ')' : '') + '. ' + sig, alerts);
     } else if (st === 'notyet') {
       const info = timeInfo(p.nbf);
-      setStatus('warn', 'Not active yet', 'This token becomes valid ' + (info ? info.rel + ' (' + info.local + ')' : '') + '. ' + sig);
+      setStatus('warn', 'Not active yet', 'This token becomes valid ' + (info ? info.rel + ' (' + info.local + ')' : '') + '. ' + sig, alerts);
     } else {
       const base = isNum(p.exp) && timeInfo(p.exp) ? 'The token is well formed and expires ' + timeInfo(p.exp).rel + '.' : 'The token is well formed.';
-      if (sigState === 'ok') setStatus('verified', 'Verified', base + ' ' + sig);
-      else if (sigState === 'bad') setStatus('bad', 'Signature invalid', base + ' ' + sig);
-      else setStatus('ok', 'Decoded', base + ' ' + sig);
+      if (sigState === 'ok') setStatus('verified', 'Verified', base + ' ' + sig, alerts);
+      else if (sigState === 'bad') setStatus('bad', 'Signature invalid', base + ' ' + sig, alerts);
+      else setStatus('ok', 'Decoded', base + ' ' + sig, alerts);
     }
   }
 
@@ -178,7 +211,7 @@
   function showEmpty() {
     cur = null;
     el.parts.hidden = true;
-    renderWarnings([]);
+    renderFindings([], 'Decode a token to run the checks.');
     setStatus('empty', 'Ready', 'Paste a token on the left to begin.');
     placeholder(el.headerOut, 'The decoded header appears here.');
     placeholder(el.payloadOut, 'The decoded payload appears here.');
@@ -193,7 +226,7 @@
   function showError(message) {
     cur = null;
     el.parts.hidden = true;
-    renderWarnings([]);
+    renderFindings([], 'Fix the token to run the checks.');
     setStatus('invalid', 'Invalid', message);
     placeholder(el.headerOut, 'Fix the token to see the header.');
     placeholder(el.payloadOut, 'Fix the token to see the payload.');
@@ -228,7 +261,7 @@
 
     renderParts(d.parts);
     renderClaims(d.payload, d.raw);
-    renderWarnings(Checks.warnings(d));
+    runChecks();
     sigState = 'unchecked'; // until verify() below has checked this token
     renderStatus(d);
     updateKeyUi();

@@ -54,7 +54,7 @@ function fuzz(n, seed) {
     if (d.empty) continue;
     if (d.error) { assert.strictEqual(typeof d.error, 'string', t); continue; }
     decoded++;
-    Checks.warnings(d).forEach((w) => assert.strictEqual(typeof w, 'string'));
+    Checks.findings(d, {}).forEach((f) => assert.ok(typeof f.text === 'string' && Checks.LEVELS.includes(f.level)));
     // Formatting the text as written never changes a value.
     for (const [json, v] of [[d.json.header, d.header], [d.json.payload, d.payload]]) {
       assert.deepStrictEqual(JSON.parse(JsonText.format(JsonText.parse(json))), v, t);
@@ -114,7 +114,7 @@ async function fuzzBroken(n, seed, tokens, key) {
     try { d = Jwt.decode(t); } catch (e) { assert.fail('decode threw ' + e + ' for ' + JSON.stringify(t)); }
     if (d.empty || d.error) continue;
     decoded++;
-    Checks.warnings(d).forEach((w) => assert.strictEqual(typeof w, 'string'));
+    Checks.findings(d, {}).forEach((f) => assert.ok(typeof f.text === 'string' && Checks.LEVELS.includes(f.level)));
     // Formatting the text as written never changes a value.
     for (const [json, v] of [[d.json.header, d.header], [d.json.payload, d.payload]]) {
       assert.deepStrictEqual(JSON.parse(JsonText.format(JsonText.parse(json))), v, t);
