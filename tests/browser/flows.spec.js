@@ -296,6 +296,46 @@ test('a token with two alg values is never verified, even with the right secret'
   await expect(page.locator('#verifyResult')).toHaveText(refusal);
 });
 
+test('Security checks list findings by level, with words and icons, and important ones in the status', async ({ page }) => {
+  await openApp(page, '/');
+  const crypto = require('crypto');
+  const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const input = enc({ alg: 'HS256', kid: 'key-1', jku: 'https://keys.example/jwks.json' }) + '.' + enc({ sub: 'x', exp: 1780400000, api_key: 'abc123' });
+  const token = input + '.' + crypto.createHmac('sha256', 'secret').update(input).digest('base64url');
+  const items = page.locator('#findings li[data-level]');
+
+  await page.locator('#token').fill(token);
+  await page.locator('#key').fill('secret');
+  await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'ok');
+  // Most serious first; the level is a word, with its own icon.
+  await expect(items.locator('.level')).toHaveText(['High', 'High', 'High', 'Medium', 'Info']);
+  await expect(items.locator('.text')).toHaveText([
+    'The secret is a well-known example value, so anyone could sign tokens with it.',
+    /^The secret is 6 bytes long, but HS256 needs at least 32\./,
+    /^The payload field "api_key" looks like it holds a password, key or other secret\./,
+    /^The header gives a key set address \(jku\): "https:\/\/keys\.example\/jwks\.json"\..*This page never fetches anything\.$/,
+    /^The header names its key: kid "key-1"\./
+  ]);
+  const icons = await items.locator('.level').evaluateAll((els) => els.map((e) => getComputedStyle(e, '::before').content));
+  expect(new Set(icons).size).toBe(3);
+  expect(icons.every((c) => c && c !== 'none')).toBe(true);
+  await expect(page.locator('#findings')).not.toContainText('abc123');
+  await expect(page.locator('.checks')).toContainText("These checks look for common problems. They don't prove a token is safe.");
+  // None of these is important enough for the status line.
+  await expect(page.locator('#status .alert')).toHaveCount(0);
+
+  // A public key as the secret is: it appears in the status line too, even though the signature is checked.
+  await page.locator('#key').fill(byName('rs256 valid').key);
+  await expect(page.locator('#status .alert')).toHaveText([/^The secret looks like a public key\..*algorithm confusion attack/]);
+  await expect(items.first().locator('.level')).toHaveText('High');
+
+  // A token without problems.
+  await page.locator('#key').fill('');
+  await page.locator('#token').fill(byName('es256 valid').token);
+  await expect(page.locator('#findings')).toHaveText('No problems found.');
+  await expect(page.locator('#status .alert')).toHaveCount(0);
+});
+
 test('Allowed clock difference and Check at change every time result, and are not saved', async ({ page }) => {
   await openApp(page, '/'); // the clock is frozen at 2026-06-01 12:00:00 UTC
   await page.locator('#key').fill('');
