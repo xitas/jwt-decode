@@ -343,6 +343,55 @@ test('sensitiveData: card numbers that pass the Luhn check, 13 to 19 digits', ()
   assert.ok(!Checks.luhn(''));
 });
 
+/* A minimal RSA public key (SPKI PEM) whose modulus is exactly `bits` long; enough for size checks. */
+function rsaPem(bits) {
+  const tlv = (tag, body) => {
+    const len = body.length;
+    const head = len < 128 ? [len] : len < 256 ? [0x81, len] : [0x82, len >> 8, len & 255];
+    return Buffer.concat([Buffer.from([tag, ...head]), body]);
+  };
+  const modulus = Buffer.alloc(Math.ceil(bits / 8), 0xff);
+  modulus[0] = (1 << (((bits - 1) % 8) + 1)) - 1; // top bit exactly at position bits
+  const rsaKey = tlv(0x30, Buffer.concat([tlv(0x02, Buffer.concat([Buffer.from([0]), modulus])), tlv(0x02, Buffer.from([1, 0, 1]))]));
+  const algorithm = tlv(0x30, Buffer.concat([tlv(0x06, Buffer.from('2a864886f70d010101', 'hex')), Buffer.from([0x05, 0x00])]));
+  const spki = tlv(0x30, Buffer.concat([algorithm, tlv(0x03, Buffer.concat([Buffer.from([0]), rsaKey]))]));
+  return '-----BEGIN PUBLIC KEY-----\n' + spki.toString('base64').replace(/(.{64})/g, '$1\n') + '\n-----END PUBLIC KEY-----\n';
+}
+
+test('keyStrength: RSA keys under 2048 bits, exactly at the limit', () => {
+  const ks = (alg, key) => Checks.keyStrength({ header: { alg }, payload: OK }, { key });
+  assert.strictEqual(Checks.RSA_MIN_BITS, 2048);
+  assert.deepStrictEqual(ks('RS256', rsaPem(2047)).map((f) => [f.id, f.level]), [['rsa-weak', 'high']]);
+  assert.strictEqual(ks('RS256', rsaPem(1024))[0].text, 'The RSA key is 1024 bits. Keys under 2048 bits can be broken; use 2048 bits or more.');
+  assert.deepStrictEqual(ks('PS512', rsaPem(1024)).map((f) => f.id), ['rsa-weak']);
+  for (const bits of [2048, 2049, 4096]) assert.deepStrictEqual(ks('RS256', rsaPem(bits)), [], bits + ' bits');
+});
+
+test('keyStrength: an EC key on another curve than the ES algorithm uses', () => {
+  const crypto = require('crypto');
+  const ecPem = (curve) => crypto.generateKeyPairSync('ec', { namedCurve: curve }).publicKey.export({ type: 'spki', format: 'pem' });
+  const ks = (alg, key) => Checks.keyStrength({ header: { alg }, payload: OK }, { key });
+  const p256 = ecPem('P-256');
+  const p384 = ecPem('P-384');
+  assert.deepStrictEqual(ks('ES256', p256), []);
+  assert.deepStrictEqual(ks('ES384', p384), []);
+  assert.deepStrictEqual(ks('ES512', ecPem('P-521')), []);
+  assert.deepStrictEqual(ks('ES256', p384).map((f) => [f.id, f.level]), [['ec-curve', 'high']]);
+  assert.strictEqual(ks('ES256', p384)[0].text, 'The key is on curve P-384, but ES256 needs P-256. A correct library must reject it.');
+  assert.match(ks('ES512', p256)[0].text, /curve P-256, but ES512 needs P-521/);
+  assert.match(ks('ES256', ecPem('secp256k1'))[0].text, /curve secp256k1, but ES256 needs P-256/);
+});
+
+test('keyStrength: nothing for other algorithms, keys it cannot read, or key types the verify box rejects', () => {
+  const ks = (alg, key) => Checks.keyStrength({ header: { alg }, payload: OK }, { key });
+  assert.deepStrictEqual(ks('HS256', rsaPem(1024)), [], 'HS: see keyConfusion');
+  assert.deepStrictEqual(ks('none', rsaPem(1024)), []);
+  assert.deepStrictEqual(ks('RS256', ''), []);
+  assert.deepStrictEqual(ks('RS256', 'not a key'), []);
+  assert.deepStrictEqual(ks('RS256', '-----BEGIN PUBLIC KEY-----\nMIIB\n-----END PUBLIC KEY-----'), []);
+  assert.deepStrictEqual(ks('ES256', rsaPem(1024)), [], 'an RSA key for ES: the verify box says it cannot be used');
+});
+
 test('several warnings come in a fixed order', () => {
   assert.deepStrictEqual(w({ alg: 'none' }, { nbf: 'soon', iat: 1780000000000 }), [NONE, NO_EXP, notNumber('nbf', 'string'), millis('iat')]);
   assert.deepStrictEqual(w({}, { exp: 2e12, nbf: 2e12, iat: 2e12 }), [NO_ALG, millis('exp'), millis('nbf'), millis('iat')]);

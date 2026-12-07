@@ -45,7 +45,67 @@ var Keys = (function (B64) {
     }
   }
 
-  return { ALG, CURVES, kind, pemToDer };
+  /* Object identifiers (as hex DER bytes) for key types and named curves. */
+  const OID = {
+    '2a864886f70d010101': 'RSA',      // rsaEncryption
+    '2a864886f70d01010a': 'RSA',      // RSASSA-PSS
+    '2a8648ce3d0201': 'EC'            // id-ecPublicKey
+  };
+  const CURVE_OID = {
+    '2a8648ce3d030107': 'P-256',
+    '2b81040022': 'P-384',
+    '2b81040023': 'P-521',
+    '2b8104000a': 'secp256k1'
+  };
+
+  /*
+   * Reads just enough of an SPKI public key (DER bytes from pemToDer) to say
+   * what it is: { type: 'RSA', bits }, { type: 'EC', curve } or
+   * { type: 'other' }. Returns null for anything it cannot read. Every length
+   * is checked against the bytes, so a broken key cannot read past the end.
+   */
+  function describe(der) {
+    const hex = (from, to) => Array.from(der.slice(from, to), (b) => b.toString(16).padStart(2, '0')).join('');
+    // One DER element at pos: its tag and where its contents start and end.
+    const read = (pos, tag, limit) => {
+      if (pos + 2 > limit || der[pos] !== tag) throw new Error('unexpected element');
+      let len = der[pos + 1];
+      let start = pos + 2;
+      if (len & 0x80) {
+        const n = len & 0x7f;
+        if (n < 1 || n > 4 || start + n > limit) throw new Error('bad length');
+        len = 0;
+        for (let i = 0; i < n; i++) len = len * 256 + der[start + i];
+        start += n;
+      }
+      if (start + len > limit) throw new Error('too long');
+      return { start, end: start + len };
+    };
+    try {
+      const spki = read(0, 0x30, der.length);
+      const algorithm = read(spki.start, 0x30, spki.end);
+      const oid = read(algorithm.start, 0x06, algorithm.end);
+      const type = OID[hex(oid.start, oid.end)];
+      if (type === 'EC') {
+        const curve = read(oid.end, 0x06, algorithm.end);
+        return { type: 'EC', curve: CURVE_OID[hex(curve.start, curve.end)] || 'unknown' };
+      }
+      if (type === 'RSA') {
+        const bits = read(algorithm.end, 0x03, spki.end);
+        const rsa = read(bits.start + 1, 0x30, bits.end); // skip the "unused bits" byte
+        const n = read(rsa.start, 0x02, rsa.end);
+        let s = n.start;
+        while (s < n.end && der[s] === 0) s++; // leading zero bytes keep the number positive
+        if (s === n.end) return null;
+        return { type: 'RSA', bits: (n.end - s - 1) * 8 + der[s].toString(2).length };
+      }
+      return { type: 'other' };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  return { ALG, CURVES, kind, pemToDer, describe };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'));
 
 if (typeof module !== 'undefined' && module.exports) module.exports = Keys;

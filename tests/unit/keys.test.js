@@ -78,6 +78,25 @@ test('kind: what the verify box asks for', () => {
   for (const a of ['EdDSA', 'ES256K', 'HS1024', 'hs256', '', ' none', undefined, null, 256, ['HS256']]) assert.strictEqual(Keys.kind(a), 'unsupported', String(a));
 });
 
+test('describe: key type, RSA size and EC curve from the public key', () => {
+  const der = (k) => new Uint8Array(k.publicKey.export({ type: 'spki', format: 'der' }));
+  const gen = (t, o) => crypto.generateKeyPairSync(t, o);
+  assert.deepStrictEqual(Keys.describe(der(rsa)), { type: 'RSA', bits: 2048 });
+  assert.deepStrictEqual(Keys.describe(der(gen('rsa', { modulusLength: 1024 }))), { type: 'RSA', bits: 1024 });
+  assert.deepStrictEqual(Keys.describe(der(gen('rsa-pss', { modulusLength: 2048 }))), { type: 'RSA', bits: 2048 });
+  assert.deepStrictEqual(Keys.describe(der(ec)), { type: 'EC', curve: 'P-384' });
+  assert.deepStrictEqual(Keys.describe(der(gen('ec', { namedCurve: 'secp256k1' }))), { type: 'EC', curve: 'secp256k1' });
+  assert.deepStrictEqual(Keys.describe(der(gen('ed25519'))), { type: 'other' });
+});
+
+test('describe: broken or cut-off keys give null, never an error or a wrong answer', () => {
+  const full = new Uint8Array(rsa.publicKey.export({ type: 'spki', format: 'der' }));
+  for (let len = 0; len < full.length; len++) assert.strictEqual(Keys.describe(full.slice(0, len)), null, 'cut at ' + len);
+  for (const bytes of [[], [0x30], [0x30, 0x84, 0xff, 0xff, 0xff, 0xff], [0x02, 0x01, 0x00], Array(40).fill(0x30)]) {
+    assert.strictEqual(Keys.describe(Uint8Array.from(bytes)), null, JSON.stringify(bytes));
+  }
+});
+
 test('supported algorithms and curves', () => {
   for (const kind of ['HS', 'RS', 'PS', 'ES']) {
     for (const bits of ['256', '384', '512']) assert.deepStrictEqual(Keys.ALG.exec(kind + bits).slice(1), [kind, bits]);

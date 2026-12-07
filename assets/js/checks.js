@@ -278,7 +278,30 @@ var Checks = (function (B64, Claims, JsonText, Keys) {
     return out;
   }
 
-  const ALL = [duplicates, algorithm, timeValues, secretStrength, keyConfusion, keyFields, critical, timeOrder, sensitiveData];
+  /* Smallest RSA key that is still considered safe. */
+  const RSA_MIN_BITS = 2048;
+
+  /*
+   * Weak public keys: RSA under 2048 bits, or an EC key on a different curve
+   * than the ES algorithm uses. Only for RS, PS and ES tokens with a key entered.
+   */
+  function keyStrength(d, ctx) {
+    const alg = d.header.alg;
+    if (Keys.kind(alg) !== 'public' || !ctx.key) return [];
+    let info;
+    try { info = Keys.describe(Keys.pemToDer(ctx.key)); } catch (e) { return []; } // the verify box explains keys it can't read
+    if (!info) return [];
+    if (info.type === 'RSA' && /^(RS|PS)/.test(alg) && info.bits < RSA_MIN_BITS) {
+      return [finding('rsa-weak', 'high', 'The RSA key is ' + info.bits + ' bits. Keys under ' + RSA_MIN_BITS + ' bits can be broken; use ' + RSA_MIN_BITS + ' bits or more.')];
+    }
+    if (info.type === 'EC' && /^ES/.test(alg)) {
+      const need = Keys.CURVES[alg.slice(2)];
+      if (info.curve !== need) return [finding('ec-curve', 'high', 'The key is on curve ' + info.curve + ', but ' + alg + ' needs ' + need + '. A correct library must reject it.')];
+    }
+    return [];
+  }
+
+  const ALL = [duplicates, algorithm, timeValues, secretStrength, keyConfusion, keyFields, critical, timeOrder, sensitiveData, keyStrength];
 
   /*
    * Every finding for a decoded token, most serious first; within a level, in
@@ -290,7 +313,7 @@ var Checks = (function (B64, Claims, JsonText, Keys) {
     return out.map((f, i) => [f, i]).sort((a, b) => LEVELS.indexOf(a[0].level) - LEVELS.indexOf(b[0].level) || a[1] - b[1]).map(([f]) => f);
   }
 
-  return { LEVELS, CRITICAL_FIELDS, SECRET_BYTES, EXAMPLE_SECRETS, verifyRefusal, duplicates, algorithm, timeValues, secretStrength, looksLikeKey, keyConfusion, keyFields, critical, verifyUnsupported, LONG_LIFETIME, timeOrder, luhn, looksLikeCard, sensitiveData, findings };
+  return { LEVELS, CRITICAL_FIELDS, SECRET_BYTES, EXAMPLE_SECRETS, verifyRefusal, duplicates, algorithm, timeValues, secretStrength, looksLikeKey, keyConfusion, keyFields, critical, verifyUnsupported, LONG_LIFETIME, timeOrder, luhn, looksLikeCard, sensitiveData, RSA_MIN_BITS, keyStrength, findings };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'),
   typeof Claims !== 'undefined' ? Claims : require('./claims.js'),
   typeof JsonText !== 'undefined' ? JsonText : require('./json.js'),
