@@ -1,59 +1,70 @@
 /* Layout: status line on top, then two columns. Left: encoded token and signature check. Right: header, payload, claims, signature. */
+
+/*
+ * Colors. Monochrome: white, black and soft grays only, never pure black.
+ * The only hues are the token's three parts and the JSON syntax colors,
+ * softer in dark mode. Every color lives in these two blocks, and every
+ * text color has WCAG AA contrast on the surfaces it is used on
+ * (tests/unit/style.test.js checks both).
+ */
 :root {
-  --bg: #f2f5f4;
+  color-scheme: light;
+  --bg: #ffffff;
   --surface: #ffffff;
-  --surface-2: #eaf0ef;
-  --fg: #13201f;
-  --muted: #586967;
-  --line: #d3dcda;
-  --accent: #0b7a75;
-  --accent-fg: #ffffff;
-  --accent-soft: #d9efed;
-  --ok: #1b7f4b;
-  --ok-soft: #dcf2e5;
-  --warn: #8a4b00;
-  --warn-soft: #fbeccf;
-  --err: #b3261e;
-  --err-soft: #fbe3e0;
-  --t-head: #b45309;   /* header part */
-  --t-pay: #7a3bb0;    /* payload part */
-  --t-sig: #1d5fa8;    /* signature part */
+  --surface-2: #f4f4f4;
+  --fg: #232323;
+  --muted: #5c5c5c;
+  --line: #dcdcdc;
+  --line-strong: #8c8c8c;  /* borders of messages and tags */
+  --solid: #262626;        /* solid buttons and pills */
+  --solid-fg: #ffffff;
+  --focus: #232323;
+  --t-head: #b45309;       /* header part */
+  --t-pay: #7a3bb0;        /* payload part */
+  --t-sig: #1d5fa8;        /* signature part */
   --syn-key: #1d5fa8;
   --syn-str: #0b7a75;
   --syn-num: #a35200;
   --syn-bool: #7a3bb0;
-  --syn-null: #7b8b89;
+  --syn-null: #6b6b6b;
   --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-code: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0e1514;
-    --surface: #152020;
-    --surface-2: #1b2928;
-    --fg: #e2ecea;
-    --muted: #95a8a5;
-    --line: #2a3a38;
-    --accent: #3fc4bb;
-    --accent-fg: #04201e;
-    --accent-soft: #17322f;
-    --ok: #6fdca0;
-    --ok-soft: #163325;
-    --warn: #f0c36e;
-    --warn-soft: #3a2d12;
-    --err: #ff9187;
-    --err-soft: #3a1c1a;
-    --t-head: #f0a35e;
-    --t-pay: #c79bf2;
-    --t-sig: #7db4f0;
-    --syn-key: #7db4f0;
-    --syn-str: #4fd1c5;
-    --syn-num: #f0a35e;
-    --syn-bool: #c79bf2;
-    --syn-null: #8a9b98;
     color-scheme: dark;
+    --bg: #1c1c1c;
+    --surface: #272727;
+    --surface-2: #303030;
+    --fg: #e8e8e8;
+    --muted: #a3a3a3;
+    --line: #3a3a3a;
+    --line-strong: #808080;
+    --solid: #e8e8e8;
+    --solid-fg: #1c1c1c;
+    --focus: #e8e8e8;
+    --t-head: #e8a878;
+    --t-pay: #c8a8ec;
+    --t-sig: #8fbcec;
+    --syn-key: #8fbcec;
+    --syn-str: #7ccfc4;
+    --syn-num: #e3b07c;
+    --syn-bool: #c8a8ec;
+    --syn-null: #9c9c9c;
   }
+}
+
+/* Icons for messages: told apart by symbol and wording, not by color. Screen readers skip them. */
+.status[data-state="warn"] .pill::before, .status[data-state="invalid"] .pill::before,
+.vresult[data-state="bad"]::before, .vresult[data-state="info"]::before, .warnings li::before, .claims .tag::before {
+  content: "\26A0\FE0E" / "";
+  margin-right: 0.4em;
+}
+.vresult[data-state="ok"]::before {
+  content: "\2713" / "";
+  margin-right: 0.4em;
+  font-weight: 700;
 }
 
 * { box-sizing: border-box; }
@@ -85,20 +96,16 @@ body {
   padding: 2px 8px; border-radius: 99px; background: var(--surface-2); color: var(--muted);
 }
 .status .msg { min-width: 0; overflow-wrap: anywhere; }
-.status[data-state="ok"] { background: var(--ok-soft); border-color: transparent; }
-.status[data-state="ok"] .pill { background: var(--ok); color: var(--surface); }
-.status[data-state="warn"] { background: var(--warn-soft); border-color: transparent; }
-.status[data-state="warn"] .pill { background: var(--warn); color: var(--surface); }
-.status[data-state="invalid"] { background: var(--err-soft); border-color: transparent; }
-.status[data-state="invalid"] .pill { background: var(--err); color: var(--surface); }
+.status[data-state="ok"] .pill { background: var(--solid); color: var(--solid-fg); }
+.status[data-state="warn"], .status[data-state="invalid"] { border-color: var(--line-strong); background: var(--surface-2); }
+.status[data-state="warn"] .pill, .status[data-state="invalid"] .pill { background: var(--solid); color: var(--solid-fg); }
 
 .warnings {
   list-style: none; margin: 0; padding: 10px 14px;
   display: flex; flex-direction: column; gap: 4px;
-  background: var(--warn-soft); color: var(--warn); border-radius: 8px; font-size: 13px;
+  background: var(--surface-2); color: var(--fg); border: 1px solid var(--line-strong); border-radius: 8px; font-size: 13px;
 }
-.warnings li { padding-left: 16px; position: relative; overflow-wrap: anywhere; }
-.warnings li::before { content: ""; position: absolute; left: 2px; top: 0.6em; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.warnings li { overflow-wrap: anywhere; }
 
 /* Layout */
 .layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
@@ -110,9 +117,7 @@ body {
   min-height: 42px; padding: 6px 10px 6px 12px; border-bottom: 1px solid var(--line); background: var(--surface-2);
 }
 .title { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-.title.hdr { color: var(--t-head); }
-.title.pay { color: var(--t-pay); }
-.title.sig { color: var(--t-sig); }
+.title.hdr, .title.pay, .title.sig { color: var(--fg); }
 .meta { font-size: 12px; color: var(--muted); font-family: var(--font-code); }
 .actions { display: flex; gap: 6px; }
 
@@ -120,13 +125,13 @@ body {
 button {
   font: inherit; font-size: 13px; font-weight: 500;
   height: 30px; padding: 0 12px;
-  color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; cursor: pointer;
+  color: var(--fg); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; cursor: pointer;
 }
 button.small { height: 26px; font-size: 12px; padding: 0 10px; }
 .pane-head button { height: 26px; font-size: 12px; padding: 0 10px; }
 button:hover { background: var(--surface-2); }
 button:focus-visible, textarea:focus-visible, pre:focus-visible, input:focus-visible {
-  outline: 2px solid var(--accent); outline-offset: 2px;
+  outline: 2px solid var(--focus); outline-offset: 2px;
 }
 
 textarea, pre {
@@ -163,19 +168,18 @@ pre .placeholder { color: var(--muted); font-family: var(--font-ui); font-size: 
 .lbl { font-size: 13px; font-weight: 500; }
 #key {
   height: auto; padding: 10px; resize: vertical;
-  background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+  background: var(--bg); border: 1px solid var(--line-strong); border-radius: 6px;
   white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all;
 }
 .check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
-.check input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+.check input { accent-color: var(--solid); width: 16px; height: 16px; margin: 0; }
 .hint { margin: 0; font-size: 12px; color: var(--muted); }
 .vresult {
   margin: 0; padding: 8px 12px; border-radius: 6px; font-size: 13px; overflow-wrap: anywhere;
-  background: var(--surface-2); color: var(--muted);
+  background: var(--surface-2); color: var(--muted); border: 1px solid var(--line);
 }
-.vresult[data-state="ok"] { background: var(--ok-soft); color: var(--ok); font-weight: 500; }
-.vresult[data-state="bad"] { background: var(--err-soft); color: var(--err); font-weight: 500; }
-.vresult[data-state="info"] { background: var(--warn-soft); color: var(--warn); }
+.vresult[data-state="ok"], .vresult[data-state="bad"] { color: var(--fg); border-color: var(--line-strong); font-weight: 500; }
+.vresult[data-state="info"] { color: var(--fg); border-color: var(--line-strong); }
 
 /* Claims */
 .claims { margin: 0; padding: 4px 12px 8px; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 16px; }
@@ -185,9 +189,10 @@ pre .placeholder { color: var(--muted); font-family: var(--font-ui); font-size: 
 .claims dt code { font-family: var(--font-code); font-size: 11.5px; color: var(--muted); margin-left: 6px; font-weight: 400; }
 .claims dd { overflow-wrap: anywhere; min-width: 0; }
 .claims .sub { display: block; font-size: 12px; color: var(--muted); font-family: var(--font-code); }
-.claims .tag { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: 99px; font-size: 11px; font-weight: 600; background: var(--ok-soft); color: var(--ok); }
-.claims .tag.bad { background: var(--err-soft); color: var(--err); }
-.claims .tag.wait { background: var(--warn-soft); color: var(--warn); }
+.claims .tag {
+  display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: 99px; font-size: 11px; font-weight: 600;
+  background: var(--surface-2); color: var(--fg); border: 1px solid var(--line-strong);
+}
 
 .foot { color: var(--muted); font-size: 12px; }
 
