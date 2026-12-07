@@ -296,6 +296,45 @@ test('a token with two alg values is never verified, even with the right secret'
   await expect(page.locator('#verifyResult')).toHaveText(refusal);
 });
 
+test('Allowed clock difference and Check at change every time result, and are not saved', async ({ page }) => {
+  await openApp(page, '/'); // the clock is frozen at 2026-06-01 12:00:00 UTC
+  await page.locator('#key').fill('');
+  const status = page.locator('#status');
+  // Expires at 14:30:00.
+  await page.locator('#token').fill(byName('hs256 valid').token);
+  await expect(status).toHaveAttribute('data-state', 'ok');
+
+  // Check one minute after it expires: expired, and the status says when it was checked.
+  await page.locator('#checkAt').fill('2026-06-01T14:31:00');
+  await expect(status.locator('.pill')).toHaveText('Expired');
+  await expect(status.locator('.msg')).toHaveText(/^Checked at Jun 1, 2026, 2:31:00 PM: This token expired 1 minute ago/);
+  await expect(page.locator('#claims .tag.bad')).toHaveText('Expired');
+
+  // Allow two minutes of clock difference: not expired any more.
+  await page.locator('#skew').selectOption('120');
+  await expect(status.locator('.pill')).toHaveText('Decoded');
+  await expect(page.locator('#claims .tag.bad')).toHaveCount(0);
+
+  // An iat in the future depends on both settings too.
+  await page.locator('#token').fill(byName('times contradict').token); // issued at 14:00
+  await page.locator('#skew').selectOption('0');
+  await page.locator('#checkAt').fill('2026-06-01T13:59:00');
+  await expect(page.locator('#findings')).toContainText('issued (iat) 1 minute after the time it is checked at.');
+  await page.locator('#skew').selectOption('120'); // within two minutes: fine
+  await expect(page.locator('#findings')).not.toContainText('after the time it is checked at');
+  await page.locator('#checkAt').fill('2026-06-01T13:57:59'); // 2 minutes 1 second early
+  await expect(page.locator('#findings')).toContainText('issued (iat) 2 minutes after the time it is checked at, beyond the allowed clock difference.');
+
+  // Now goes back to the current time.
+  await page.locator('#token').fill(byName('hs256 valid').token);
+  await page.locator('#checkNow').click();
+  await expect(page.locator('#checkAt')).toHaveValue('');
+  await expect(status.locator('.msg')).toHaveText(/^The token is well formed and expires in 2 hours 30 minutes\./);
+
+  // Neither setting is stored.
+  expect(Object.keys(await page.evaluate(() => ({ ...localStorage })))).toEqual(['jwt-decode.theme']);
+});
+
 test('fits a 390 px phone screen without sideways scrolling', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openApp(page, '/');

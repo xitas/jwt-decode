@@ -63,9 +63,13 @@ var Claims = (function () {
     };
   }
 
-  function timeStatus(payload, now = Date.now()) {
-    if (isNum(payload.exp) && now >= payload.exp * 1000) return 'expired';
-    if (isNum(payload.nbf) && now < payload.nbf * 1000) return 'notyet';
+  /*
+   * skew is the allowed clock difference in seconds: a token counts as
+   * expired from exp + skew, and as active from nbf - skew.
+   */
+  function timeStatus(payload, now = Date.now(), skew = 0) {
+    if (isNum(payload.exp) && now >= (payload.exp + skew) * 1000) return 'expired';
+    if (isNum(payload.nbf) && now < (payload.nbf - skew) * 1000) return 'notyet';
     return 'active';
   }
 

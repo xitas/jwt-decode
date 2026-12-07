@@ -90,6 +90,22 @@
             <h2 id="checksTitle" class="title">Security checks</h2>
           </div>
           <div class="checks">
+            <div class="check-settings">
+              <label for="skew">Allowed clock difference</label>
+              <select id="skew">
+                <option value="0" selected>None</option>
+                <option value="30">30 seconds</option>
+                <option value="60">1 minute</option>
+                <option value="120">2 minutes</option>
+                <option value="300">5 minutes</option>
+              </select>
+              <label for="checkAt">Check at</label>
+              <span class="check-at">
+                <input type="datetime-local" id="checkAt" step="1" aria-describedby="checkAtHint">
+                <button type="button" id="checkNow" class="small">Now</button>
+              </span>
+              <p id="checkAtHint" class="hint">Used for every time check. Leave Check at empty to check at the current time. Neither setting is saved.</p>
+            </div>
             <ul id="findings" class="findings" aria-live="polite">
               <li class="empty">Decode a token to run the checks.</li>
             </ul>

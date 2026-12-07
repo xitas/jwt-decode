@@ -9,8 +9,6 @@
   const $ = (id) => document.getElementById(id);
   const UserError = B64.UserError;
   const isNum = Claims.isNum;
-  const timeInfo = Claims.timeInfo;
-  const timeStatus = Claims.timeStatus;
 
   const el = {
     token: $('token'), parts: $('parts'), status: $('status'), findings: $('findings'),
@@ -19,8 +17,19 @@
     sigMeta: $('sigMeta'), claimsPane: $('claimsPane'), claims: $('claims'),
     copyHeader: $('copyHeader'), copyPayload: $('copyPayload'),
     key: $('key'), keyLabel: $('keyLabel'), keyHint: $('keyHint'), b64: $('b64'), b64row: $('b64row'),
-    verifyAlg: $('verifyAlg'), verifyResult: $('verifyResult')
+    verifyAlg: $('verifyAlg'), verifyResult: $('verifyResult'),
+    skew: $('skew'), checkAt: $('checkAt'), checkNow: $('checkNow')
   };
+
+  /*
+   * The time every check uses: Check at if set, otherwise now, and the allowed
+   * clock difference in seconds. Neither is saved anywhere.
+   */
+  const checkAtTime = () => (el.checkAt.value ? new Date(el.checkAt.value).getTime() : NaN);
+  const checkTime = () => { const t = checkAtTime(); return isNaN(t) ? Date.now() : t; };
+  const skew = () => Number(el.skew.value) || 0;
+  const timeInfo = (seconds) => Claims.timeInfo(seconds, checkTime());
+  const timeStatus = (payload) => Claims.timeStatus(payload, checkTime(), skew());
 
   /* ---------- Rendering ---------- */
   function placeholder(node, text) {
@@ -148,7 +157,7 @@
   /* Run every check on the current token and show the results. */
   function runChecks() {
     if (!cur) return;
-    cur.findings = Checks.findings(cur, { key: el.key.value, keyIsB64: el.b64.checked });
+    cur.findings = Checks.findings(cur, { key: el.key.value, keyIsB64: el.b64.checked, now: checkTime(), skew: skew() });
     renderFindings(cur.findings, 'No problems found.');
   }
 
@@ -170,16 +179,18 @@
   function renderStatus(d) {
     const st = timeStatus(d.payload);
     const p = d.payload;
+    // Say when a token is checked at another moment than now.
+    const at = isNaN(checkAtTime()) ? '' : 'Checked at ' + new Date(checkAtTime()).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' }) + ': ';
     const sig = SIG_TEXT[sigState];
     const alerts = (d.findings || []).filter((f) => f.status);
     if (st === 'expired') {
       const info = timeInfo(p.exp);
-      setStatus('warn', 'Expired', 'This token expired ' + (info ? info.rel + ' (' + info.local + ')' : '') + '. ' + sig, alerts);
+      setStatus('warn', 'Expired', at + 'This token expired ' + (info ? info.rel + ' (' + info.local + ')' : '') + '. ' + sig, alerts);
     } else if (st === 'notyet') {
       const info = timeInfo(p.nbf);
-      setStatus('warn', 'Not active yet', 'This token becomes valid ' + (info ? info.rel + ' (' + info.local + ')' : '') + '. ' + sig, alerts);
+      setStatus('warn', 'Not active yet', at + 'This token becomes valid ' + (info ? info.rel + ' (' + info.local + ')' : '') + '. ' + sig, alerts);
     } else {
-      const base = isNum(p.exp) && timeInfo(p.exp) ? 'The token is well formed and expires ' + timeInfo(p.exp).rel + '.' : 'The token is well formed.';
+      const base = at + (isNum(p.exp) && timeInfo(p.exp) ? 'The token is well formed and expires ' + timeInfo(p.exp).rel + '.' : 'The token is well formed.');
       if (sigState === 'ok') setStatus('verified', 'Verified', base + ' ' + sig, alerts);
       else if (sigState === 'bad') setStatus('bad', 'Signature invalid', base + ' ' + sig, alerts);
       else setStatus('ok', 'Decoded', base + ' ' + sig, alerts);
@@ -268,12 +279,14 @@
     verify();
   }
 
-  /* Refresh the "expires in" wording as time passes. */
-  setInterval(() => {
+  /* Show every time-based result again: as time passes, or when the time settings change. */
+  function refreshTimes() {
     if (!cur) return;
     renderClaims(cur.payload, cur.raw);
+    runChecks();
     renderStatus(cur);
-  }, 30000);
+  }
+  setInterval(refreshTimes, 30000);
 
   /* ---------- Signature check ---------- */
   /* Messages shown instead of a key box, for tokens whose signature cannot be checked here. */
@@ -374,6 +387,9 @@
   el.token.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(update, 150); });
   el.key.addEventListener('input', () => { clearTimeout(el.key._t); el.key._t = setTimeout(verify, 200); });
   el.b64.addEventListener('change', verify);
+  el.skew.addEventListener('change', refreshTimes);
+  el.checkAt.addEventListener('input', refreshTimes);
+  el.checkNow.addEventListener('click', () => { el.checkAt.value = ''; refreshTimes(); });
   el.btnSample.addEventListener('click', loadSample);
   el.btnClear.addEventListener('click', () => { el.token.value = ''; el.key.value = ''; update(); el.token.focus(); });
   el.copyHeader.addEventListener('click', () => copyText(el.copyHeader, headerText, el.headerOut));

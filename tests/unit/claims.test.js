@@ -98,6 +98,19 @@ test('timeStatus: nbf boundary (active from the exact second)', () => {
   assert.strictEqual(Claims.timeStatus({ nbf: S }, NOW + 1), 'active');
 });
 
+test('timeStatus: the allowed clock difference moves both boundaries, exactly', () => {
+  const SKEW = 300;
+  // Still active until exp + 5 minutes; expired from that exact second.
+  assert.strictEqual(Claims.timeStatus({ exp: S }, NOW + SKEW * 1000 - 1, SKEW), 'active');
+  assert.strictEqual(Claims.timeStatus({ exp: S }, NOW + SKEW * 1000, SKEW), 'expired');
+  // Already active from nbf - 5 minutes.
+  assert.strictEqual(Claims.timeStatus({ nbf: S }, NOW - SKEW * 1000 - 1, SKEW), 'notyet');
+  assert.strictEqual(Claims.timeStatus({ nbf: S }, NOW - SKEW * 1000, SKEW), 'active');
+  // No difference by default.
+  assert.strictEqual(Claims.timeStatus({ exp: S }, NOW), 'expired');
+  assert.strictEqual(Claims.timeStatus({ exp: S }, NOW, 0), 'expired');
+});
+
 test('timeStatus: expired wins over not yet active, and only numbers count', () => {
   assert.strictEqual(Claims.timeStatus({ exp: S - 1, nbf: S + 1 }, NOW), 'expired');
   assert.strictEqual(Claims.timeStatus({ exp: S + 1, nbf: S - 1 }, NOW), 'active');
