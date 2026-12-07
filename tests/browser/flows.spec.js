@@ -8,7 +8,7 @@ const { build, openApp } = require('./capture.js');
 
 const { cases } = build();
 const byName = (n) => cases.find((c) => c.name === n);
-const ALLOWED_HOSTS = ['127.0.0.1:4173', 'fonts.googleapis.com', 'fonts.gstatic.com'];
+const ALLOWED_HOSTS = ['127.0.0.1:4173']; // the page itself: no external requests at all
 
 test('paste and decode: header, payload, claims, parts and signature', async ({ page }) => {
   const hosts = new Set();

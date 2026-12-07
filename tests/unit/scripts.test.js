@@ -41,6 +41,15 @@ test('pure scripts each add exactly one global when run as classic scripts', () 
   assert.strictEqual(ctx.Jwt.decode('x.y').error, 'A JWT has 3 parts separated by dots, but this has 2.');
 });
 
+test('the page links nothing outside the site', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const urls = [...html.matchAll(/\s(?:href|src)="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(urls.length > 0);
+  for (const u of urls) assert.doesNotMatch(u, /^(https?:)?\/\//, u);
+  const css = fs.readFileSync(path.join(ROOT, 'assets', 'css', 'style.css'), 'utf8');
+  assert.doesNotMatch(css, /@import|url\(/);
+});
+
 test('pure scripts do not touch the DOM or storage', () => {
   for (const [file, name] of ORDER.filter(([, n]) => n)) {
     const src = fs.readFileSync(path.join(JS, file), 'utf8');

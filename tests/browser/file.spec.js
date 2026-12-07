@@ -5,11 +5,12 @@
 const { test, expect } = require('@playwright/test');
 const { build, FILE_URL, openApp, enterCase } = require('./capture.js');
 
-test('loads from file:// with no console errors and verifies HS, RS, PS and ES', async ({ page }) => {
+test('loads from file:// with no console errors or external requests, and verifies HS, RS, PS and ES', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push('page error: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   page.on('requestfailed', (r) => errors.push('failed: ' + r.url()));
+  page.on('request', (r) => { if (!r.url().startsWith('file:')) errors.push('external request: ' + r.url()); });
 
   const { cases } = build();
   await openApp(page, FILE_URL); // waits for the HS sample to verify
