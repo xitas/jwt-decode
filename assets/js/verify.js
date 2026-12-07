@@ -42,6 +42,12 @@ var Verify = (function (B64, Keys) {
         const key = await crypto.subtle.importKey('spki', der, { name: 'RSA-PSS', hash }, false, ['verify']);
         return crypto.subtle.verify({ name: 'RSA-PSS', saltLength: Number(bits) / 8 }, key, sig, data);
       }
+      // Browsers disagree about a key on another curve: Chromium refuses it,
+      // Firefox imports it and reports a bad signature. Say why, the same everywhere.
+      const info = Keys.describe(der);
+      if (info && info.type === 'EC' && info.curve !== Keys.CURVES[bits]) {
+        throw new UserError('This key is on curve ' + info.curve + ', but ' + alg + ' needs ' + Keys.CURVES[bits] + '.');
+      }
       const key = await crypto.subtle.importKey('spki', der, { name: 'ECDSA', namedCurve: Keys.CURVES[bits] }, false, ['verify']);
       return crypto.subtle.verify({ name: 'ECDSA', hash }, key, sig, data);
     } catch (e) {

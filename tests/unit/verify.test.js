@@ -103,7 +103,10 @@ test('a public key for the wrong kind of algorithm is explained', async () => {
   const esToken = Jwt.decode(jwt({ alg: 'ES256' }, CLAIMS, KEYS.ES256.sign));
   assert.strictEqual(await result(rsToken, KEYS.ES256.right), 'This key cannot be used with RS256. Check that the key type matches the algorithm.');
   assert.strictEqual(await result(esToken, KEYS.RS256.right), 'This key cannot be used with ES256. Check that the key type matches the algorithm.');
-  assert.strictEqual(await result(esToken, KEYS.ES384.right), 'This key cannot be used with ES256. Check that the key type matches the algorithm.');
+  // An EC key on another curve is explained before Web Crypto sees it, as browsers disagree about it.
+  assert.strictEqual(await result(esToken, KEYS.ES384.right), 'This key is on curve P-384, but ES256 needs P-256.');
+  const es512 = Jwt.decode(jwt({ alg: 'ES512' }, CLAIMS, KEYS.ES512.sign));
+  assert.strictEqual(await result(es512, KEYS.ES256.right), 'This key is on curve P-256, but ES512 needs P-521.');
 });
 
 test('unsupported or missing algorithms, and bad signatures', async () => {
