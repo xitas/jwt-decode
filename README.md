@@ -2,7 +2,7 @@
 
 A JSON Web Token decoder built with plain HTML, CSS and JavaScript. Paste a token to read its header, payload and claims, and check its signature. No frameworks, no build step, and your token never leaves your browser.
 
-**Live demo:** [https://xitas.github.io/jwt-decoder/](https://xitas.github.io/jwt-decoder/)
+**Live demo:** [https://xitas.github.io/jwt-decode/](https://xitas.github.io/jwt-decode/)
 
 ## Features
 
@@ -29,12 +29,12 @@ A JSON Web Token decoder built with plain HTML, CSS and JavaScript. Paste a toke
 
 ## Getting started
 
-No installation needed. You can use the [live demo](https://xitas.github.io/jwt-decoder/) or run it locally.
+No installation needed. You can use the [live demo](https://xitas.github.io/jwt-decode/) or run it locally.
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/xitas/jwt-decoder.git
-   cd jwt-decoder
+   git clone https://github.com/xitas/jwt-decode.git
+   cd jwt-decode
    ```
 2. Open `index.html` in your browser.
 
