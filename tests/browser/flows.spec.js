@@ -133,6 +133,12 @@ test('verify box: secrets, Base64URL secrets and every kind of public key (Web C
   await expect(result).toHaveAttribute('data-state', 'ok');
   await page.locator('#b64').press('Space');
   await expect(result).toHaveAttribute('data-state', 'bad');
+  // Standard Base64 with padding works too.
+  await page.locator('#b64').check();
+  await key.fill(Buffer.from(byName('hs512 valid with base64url secret').key, 'base64url').toString('base64'));
+  await expect(result).toHaveAttribute('data-state', 'ok');
+  await expect(page.locator('#b64row')).toHaveText('The secret is Base64 encoded');
+  await page.locator('#b64').uncheck();
 
   for (const name of ['rs256 valid', 'ps384 valid', 'es256 valid', 'es512 valid']) await check(name, undefined, 'ok');
   await check('wrong rsa key', undefined, 'bad');

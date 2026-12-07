@@ -29,7 +29,7 @@ var Verify = (function (B64, Keys) {
     try {
       if (type === 'HS') {
         let raw;
-        try { raw = secretIsB64 ? B64.toBytes(keyText.trim()) : enc.encode(keyText); } catch (e) { throw new UserError('The secret is not valid Base64URL text.'); }
+        try { raw = secretIsB64 ? B64.anyToBytes(keyText) : enc.encode(keyText); } catch (e) { throw new UserError('The secret is not valid Base64 text.'); }
         const key = await crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash }, false, ['verify']);
         return crypto.subtle.verify('HMAC', key, sig, data);
       }

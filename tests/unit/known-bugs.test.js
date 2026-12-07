@@ -7,22 +7,10 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { load } = require('./helpers.js');
-const { jwt } = require('../fixtures/cases.js');
 const Jwt = load('jwt.js');
 const Checks = load('checks.js');
-const Verify = load('verify.js');
 
 const enc = (s) => Buffer.from(s).toString('base64url');
-
-test('a secret in standard Base64 (+, / or =) is accepted when "Base64URL encoded" is ticked',
-  { todo: 'standard Base64 secrets are rejected as not valid Base64URL' }, async () => {
-    // These bytes encode to a string with both + and / in standard Base64.
-    const raw = Buffer.from([0xfb, 0xff, 0xbf, 0xfe, 0x01]);
-    const standard = raw.toString('base64');
-    assert.match(standard, /[+/=]/);
-    const d = Jwt.decode(jwt({ alg: 'HS256' }, { sub: 'x' }, raw));
-    assert.strictEqual(await Verify.checkSignature(d, standard, true), true);
-  });
 
 test('numbers above 2^53 keep all their digits',
   { todo: 'JSON.parse rounds them, so 12345678901234567890 shows as 12345678901234567000' }, () => {
@@ -42,6 +30,5 @@ test('duplicate keys in the header or payload are warned about',
   });
 
 test('a quick check that the todo inputs really are what they claim', () => {
-  assert.strictEqual(Buffer.from([0xfb, 0xff, 0xbf, 0xfe, 0x01]).toString('base64'), '+/+//gE=');
   assert.ok(12345678901234567890 > Number.MAX_SAFE_INTEGER);
 });

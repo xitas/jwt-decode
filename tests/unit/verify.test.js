@@ -79,7 +79,19 @@ test('HS secrets: used exactly as typed, or as Base64URL when ticked', async () 
   const spaced = jwt({ alg: 'HS256' }, CLAIMS, ' secret ');
   assert.strictEqual(await result(Jwt.decode(spaced), ' secret ', false), OK);
   assert.strictEqual(await result(Jwt.decode(spaced), 'secret', false), BAD, 'not trimmed when typed');
-  assert.strictEqual(await result(Jwt.decode(token), 'not base64!', true), 'The secret is not valid Base64URL text.');
+  assert.strictEqual(await result(Jwt.decode(token), 'not base64!', true), 'The secret is not valid Base64 text.');
+});
+
+test('a Base64 secret may be standard or URL-safe, with or without padding', async () => {
+  // These bytes encode with both + and / in standard Base64, and need padding.
+  const raw = Buffer.from([0xfb, 0xff, 0xbf, 0xfe, 0x01]);
+  const token = Jwt.decode(jwt({ alg: 'HS256' }, CLAIMS, raw));
+  const standard = raw.toString('base64');
+  assert.strictEqual(standard, '+/+//gE=');
+  for (const secret of [standard, standard.replace(/=+$/, ''), raw.toString('base64url'), raw.toString('base64url') + '=', '+/+/\n/gE=']) {
+    assert.strictEqual(await result(token, secret, true), OK, secret);
+  }
+  assert.strictEqual(await result(token, '+/+//gE==', true), 'The secret is not valid Base64 text.');
 });
 
 test('a public key for the wrong kind of algorithm is explained', async () => {

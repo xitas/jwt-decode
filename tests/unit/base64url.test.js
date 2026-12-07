@@ -52,6 +52,23 @@ test('rejects whitespace, dots and non-ASCII characters', () => {
   }
 });
 
+test('anyToBytes reads standard Base64 and Base64URL, padded or not', () => {
+  const bytes = ALL_BYTES.slice(0, 200);
+  for (let n = 0; n <= 20; n++) {
+    const b = bytes.slice(0, n);
+    for (const s of [Buffer.from(b).toString('base64'), Buffer.from(b).toString('base64url'), Buffer.from(b).toString('base64').replace(/=+$/, '')]) {
+      assert.deepStrictEqual(B64.anyToBytes(s), b, s);
+    }
+  }
+  assert.deepStrictEqual(B64.anyToBytes(' YWJj\nZGVm '), new TextEncoder().encode('abcdef'));
+});
+
+test('anyToBytes rejects wrong padding, a length of 4n+1 and other characters', () => {
+  for (const s of ['YQ=', 'YQ===', 'YWI==', 'YWJj=', '=', 'Y', 'abcde', 'ab!c', 'ab=c', 'é']) {
+    assert.throws(() => B64.anyToBytes(s), B64.UserError, s);
+  }
+});
+
 test('UserError is an Error', () => {
   const e = new B64.UserError('shown to the user');
   assert.ok(e instanceof Error);
