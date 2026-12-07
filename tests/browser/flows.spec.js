@@ -97,6 +97,12 @@ test('Copy puts the pretty JSON on the clipboard and shows feedback', async ({ p
     expect(JSON.parse(await page.evaluate(() => navigator.clipboard.readText())).name).toBe('Amina Rauf');
   }
 
+  // Clicking twice quickly still returns to "Copy".
+  await page.locator('#copyHeader').click();
+  await page.locator('#copyHeader').click();
+  await expect(page.locator('#copyHeader')).toHaveText('Copied');
+  await expect(page.locator('#copyHeader')).toHaveText('Copy');
+
   // With nothing decoded there is nothing to copy.
   await page.locator('#btnClear').click();
   await page.locator('#copyHeader').click();

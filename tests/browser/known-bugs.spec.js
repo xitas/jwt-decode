@@ -6,7 +6,6 @@
 'use strict';
 
 const { test, expect } = require('@playwright/test');
-const { FIXED_NOW } = require('../fixtures/cases.js');
 const { build, openApp, enterCase } = require('./capture.js');
 
 const { cases } = build();
@@ -26,19 +25,6 @@ test('the three token parts are told apart by more than color', async ({ page })
     return named || words;
   });
   expect(labelled).toBe(true);
-});
-
-test('clicking Copy twice still turns the button back to "Copy"', async ({ page, context }) => {
-  test.fail(true, 'the second click saves "Copied" as the label to restore');
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.clock.install({ time: FIXED_NOW });
-  await page.goto('/');
-  await page.waitForFunction(() => document.getElementById('verifyResult').dataset.state === 'ok');
-  await page.locator('#copyHeader').click();
-  await expect(page.locator('#copyHeader')).toHaveText('Copied');
-  await page.locator('#copyHeader').click();
-  await page.clock.runFor(5000); // past every label timer
-  expect(await page.locator('#copyHeader').textContent()).toBe('Copy');
 });
 
 test('an algorithm that cannot be verified is not described as a secret', async ({ page }) => {

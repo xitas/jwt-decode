@@ -248,10 +248,20 @@
   }
 
   /* ---------- Copy ---------- */
+  /*
+   * The button's own label is read once and kept, and each click cancels the
+   * previous click's timer, so the button always returns to "Copy".
+   */
   function copyText(btn, text, node) {
     if (!text) return;
-    const label = btn.textContent;
-    const done = () => { btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = label; }, 1500); };
+    if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+    const label = btn.dataset.label;
+    const show = (msg, ms) => {
+      clearTimeout(btn._labelTimer);
+      btn.textContent = msg;
+      btn._labelTimer = setTimeout(() => { btn.textContent = label; }, ms);
+    };
+    const done = () => show('Copied', 1500);
     /* Without clipboard access, select the text so the user can copy it by hand. */
     const fallback = () => {
       const r = document.createRange();
@@ -259,8 +269,7 @@
       const sel = window.getSelection();
       sel.removeAllRanges();
       sel.addRange(r);
-      btn.textContent = 'Press Ctrl/Cmd + C';
-      setTimeout(() => { btn.textContent = label; }, 2500);
+      show('Press Ctrl/Cmd + C', 2500);
     };
     try { navigator.clipboard.writeText(text).then(done, fallback); } catch (e) { fallback(); }
   }
