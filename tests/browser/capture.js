@@ -3,21 +3,22 @@
  * with a frozen clock, feed it a fixture case, and record everything it shows.
  *
  * The recorded state is used to prove refactors change nothing: it is compared
- * with tests/fixtures/baseline/<browser>.json.
+ * with tests/fixtures/baseline.json. Signatures made with keys generated for
+ * the run are replaced by "[signature]" so recordings are the same every run.
  */
 'use strict';
 
 const path = require('path');
 const { pathToFileURL } = require('url');
-const fixtures = require('../fixtures/cases.json');
+const { FIXED_NOW, build, maskSignature } = require('../fixtures/cases.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const FILE_URL = pathToFileURL(path.join(ROOT, 'index.html')).href;
 const CONTEXT_OPTIONS = { locale: 'en-US', timezoneId: 'UTC' };
 
-/* Open the page with Date frozen at fixtures.fixedNow and wait for the sample token to verify. */
+/* Open the page with Date frozen at FIXED_NOW and wait for the sample token to verify. */
 async function openApp(page, url) {
-  await page.clock.setFixedTime(fixtures.fixedNow);
+  await page.clock.setFixedTime(FIXED_NOW);
   await page.goto(url);
   await page.waitForFunction(() => document.getElementById('verifyResult').dataset.state === 'ok');
 }
@@ -42,9 +43,9 @@ async function enterCase(page, c) {
     document.getElementById('verifyResult').dataset.state !== 'capture-pending');
 }
 
-/* Everything the page shows, as plain data. */
-function readState(page) {
-  return page.evaluate(() => {
+/* Everything the page shows, as plain data, with the case's random signature masked. */
+async function readState(page, c) {
+  const state = await page.evaluate(() => {
     const $ = (id) => document.getElementById(id);
     return {
       status: { state: $('status').dataset.state, pill: $('status').querySelector('.pill').textContent, msg: $('status').querySelector('.msg').textContent },
@@ -67,17 +68,18 @@ function readState(page) {
       main: document.querySelector('main').outerHTML
     };
   });
+  return maskSignature(state, c && c.signature);
 }
 
-/* Record the initial sample and every fixture case on one page. */
-async function captureAll(page, url) {
+/* Record the initial sample and every case on one page. */
+async function captureAll(page, url, cases) {
   await openApp(page, url);
   const out = { 'initial sample': await readState(page) };
-  for (const c of fixtures.cases) {
+  for (const c of cases) {
     await enterCase(page, c);
-    out[c.name] = await readState(page);
+    out[c.name] = await readState(page, c);
   }
   return out;
 }
 
-module.exports = { fixtures, FILE_URL, CONTEXT_OPTIONS, openApp, enterCase, readState, captureAll };
+module.exports = { build, FILE_URL, CONTEXT_OPTIONS, openApp, enterCase, readState, captureAll };

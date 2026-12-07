@@ -1,0 +1,138 @@
+/*
+ * Sample tokens and keys for the unit and browser tests.
+ *
+ * Keys are generated in memory each time build() runs and are never written
+ * to the repository: only public data (claims, secrets made up for the tests,
+ * and a public certificate) is committed.
+ *
+ * RS, PS and ES signatures therefore differ between runs. Cases signed with
+ * those keys carry a `signature` field so recordings can mask it (see
+ * tests/browser/capture.js). HS tokens use fixed test secrets, so they are
+ * the same every run.
+ *
+ * All times are relative to FIXED_NOW, the moment the browser tests freeze
+ * the page clock at, so "expires in ..." wording never changes between runs.
+ */
+'use strict';
+
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+const FIXED_NOW = Date.UTC(2026, 5, 1, 12, 0, 0); // 2026-06-01T12:00:00Z
+const NOW = Math.floor(FIXED_NOW / 1000);
+const HOUR = 3600;
+const DAY = 86400;
+
+/* A self-signed certificate: public data only, made once with openssl. */
+const CERTIFICATE = fs.readFileSync(path.join(__dirname, 'certificate.pem'), 'utf8');
+
+const b64u = (buf) => Buffer.from(buf).toString('base64url');
+const part = (obj) => b64u(JSON.stringify(obj));
+
+function sign(alg, input, key) {
+  const bits = alg.slice(2);
+  const hash = 'sha' + bits;
+  const kind = alg.slice(0, 2);
+  if (kind === 'HS') return crypto.createHmac(hash, key).update(input).digest();
+  if (kind === 'RS') return crypto.sign(hash, Buffer.from(input), key);
+  if (kind === 'PS') {
+    return crypto.sign(hash, Buffer.from(input), {
+      key, padding: crypto.constants.RSA_PKCS1_PSS_PADDING, saltLength: Number(bits) / 8
+    });
+  }
+  if (kind === 'ES') return crypto.sign(hash, Buffer.from(input), { key, dsaEncoding: 'ieee-p1363' });
+  throw new Error('unknown alg ' + alg);
+}
+
+function jwt(header, payload, key) {
+  const input = part(header) + '.' + part(payload);
+  if (!key) return input + '.';
+  return input + '.' + b64u(sign(header.alg, input, key));
+}
+
+/* A case signed with a generated key: remember the signature so it can be masked. */
+function random(name, token, key) {
+  return { name, token, key, signature: token.split('.')[2] };
+}
+
+const pubPem = (k) => k.publicKey.export({ type: 'spki', format: 'pem' });
+
+const claims = {
+  iss: 'https://auth.example.com',
+  sub: 'user_1234',
+  aud: ['my-app', 'admin-api'],
+  name: 'Test User',
+  admin: false,
+  score: 12.5,
+  nickname: null,
+  iat: NOW - HOUR,
+  nbf: NOW - HOUR,
+  exp: NOW + 2 * HOUR + 30 * 60,
+  jti: 'id-0001'
+};
+
+const HS_SECRET = 'correct horse battery staple';
+const HS_SECRET_B64 = b64u(crypto.createHash('sha256').update('raw secret bytes').digest());
+const JWE = 'eyJhbGciOiJSU0EtT0FFUCIsImVuYyI6IkEyNTZHQ00ifQ.OKOawDo13gRp2ojaHV7LFpZcgV7T6DVZKTyKOMTYUmKoTCVJRgckCL9kiMT03JGeipsEdY3mx_etLbbWSrFr05kLzcSr4qKAq7YN7e9jwQRb23nfa6c9d-StnImGyFDbSv04uVuxIp5Zms1gNxKKK2Da14B8S4rzVRltdYwam_lDp5XnZAYpQdb76FdIKLaVmqgfwX7XWRxv2322i-vDxRfqNzo_tETKzpVLzfiwQyeyPGLBIO56YJ7eObdv0je81860ppamavo35UgoRdbYaBcoh9QcfylQr66oc6vFWXRcZ_ZT2LawVCWTIy3brGPi6UklfCpIMfIjf7iGdXKHzg.48V1_ALb6US04U3b.5eym8TW_c8SuK0ltJ3rpYIzOeDQz7TALvtu6UG9oMo4vpzs9tX_EFShS8iB7j6jiSdiwkIr3ajwQzaBtQD_A.XFBoMYUZodetZdvTiFvSkQ';
+
+/* Builds every case with freshly generated keys. Takes about a quarter of a second. */
+function build() {
+  const rsa = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const rsaOther = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const p256 = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const p521 = crypto.generateKeyPairSync('ec', { namedCurve: 'P-521' });
+
+  const hs256 = jwt({ alg: 'HS256', typ: 'JWT' }, claims, HS_SECRET);
+  const rs256 = jwt({ alg: 'RS256', typ: 'JWT', kid: 'rsa-1' }, claims, rsa.privateKey);
+  const rs = (name, key) => random(name, rs256, key);
+
+  const cases = [
+    { name: 'hs256 valid', token: hs256, key: HS_SECRET },
+    { name: 'hs512 valid with base64url secret', token: jwt({ alg: 'HS512', typ: 'JWT' }, claims, Buffer.from(HS_SECRET_B64, 'base64url')), key: HS_SECRET_B64, b64: true },
+    rs('rs256 valid', pubPem(rsa)),
+    random('ps384 valid', jwt({ alg: 'PS384', typ: 'JWT' }, claims, rsa.privateKey), pubPem(rsa)),
+    random('es256 valid', jwt({ alg: 'ES256', typ: 'JWT' }, claims, p256.privateKey), pubPem(p256)),
+    random('es512 valid', jwt({ alg: 'ES512', typ: 'JWT' }, claims, p521.privateKey), pubPem(p521)),
+    { name: 'expired', token: jwt({ alg: 'HS256', typ: 'JWT' }, { ...claims, iat: NOW - 3 * DAY, nbf: NOW - 3 * DAY, exp: NOW - 2 * DAY }, HS_SECRET), key: HS_SECRET },
+    { name: 'not yet active', token: jwt({ alg: 'HS256', typ: 'JWT' }, { ...claims, nbf: NOW + 5 * DAY, exp: NOW + 40 * DAY }, HS_SECRET), key: HS_SECRET },
+    { name: 'alg none', token: jwt({ alg: 'none', typ: 'JWT' }, claims, null), key: 'anything' },
+    { name: 'times in milliseconds', token: jwt({ alg: 'HS256' }, { ...claims, iat: (NOW - HOUR) * 1000, nbf: (NOW - HOUR) * 1000, exp: (NOW + 3 * DAY) * 1000 }, HS_SECRET), key: HS_SECRET },
+    { name: 'missing exp', token: jwt({ alg: 'HS256' }, { sub: 'user_1234', iat: NOW - 400 * DAY }, HS_SECRET), key: '' },
+    { name: 'exp is a string', token: jwt({ alg: 'HS256' }, { sub: 'x', exp: String(NOW + HOUR) }, HS_SECRET) },
+    { name: 'no alg in header', token: jwt({ typ: 'JWT' }, { sub: 'x', exp: NOW + 90 }, null) + 'c2ln' },
+    { name: 'jwe five parts', token: JWE },
+    { name: 'two parts', token: part({ alg: 'HS256' }) + '.' + part({ sub: 'x' }) },
+    { name: 'bad base64url', token: 'eyJhbGciOiJIUzI1NiJ9!.' + part({ sub: 'x' }) + '.c2ln' },
+    { name: 'invalid json', token: b64u('{"alg": "HS256",}') + '.' + part({ sub: 'x' }) + '.c2ln' },
+    { name: 'payload is an array', token: part({ alg: 'HS256' }) + '.' + b64u('[1,2,3]') + '.c2ln' },
+    { name: 'bad signature characters', token: part({ alg: 'HS256' }) + '.' + part({ sub: 'x' }) + '.ab+c' },
+    { name: 'bearer prefix', token: 'Bearer ' + hs256, key: HS_SECRET },
+    { name: 'split over lines', token: '  ' + hs256.slice(0, 40) + '\n' + hs256.slice(40, 120) + '\r\n\t' + hs256.slice(120) + '\n', key: HS_SECRET },
+    { name: 'wrong secret', token: hs256, key: 'wrong secret' },
+    { name: 'secret not base64url', token: hs256, key: 'not base64!', b64: true },
+    random('tampered payload', rs256.split('.')[0] + '.' + part({ ...claims, admin: true }) + '.' + rs256.split('.')[2], pubPem(rsa)),
+    rs('wrong rsa key', pubPem(rsaOther)),
+    rs('ec key for rs token', pubPem(p256)),
+    rs('private key', rsa.privateKey.export({ type: 'pkcs8', format: 'pem' })),
+    rs('certificate', CERTIFICATE),
+    rs('pkcs1 public key', rsa.publicKey.export({ type: 'pkcs1', format: 'pem' })),
+    rs('not a pem key', 'just some text'),
+    rs('broken pem body', '-----BEGIN PUBLIC KEY-----\nMIIB$$$\n-----END PUBLIC KEY-----'),
+    rs('public key not entered', undefined),
+    { name: 'unsupported alg', token: jwt({ alg: 'EdDSA' }, { sub: 'x', exp: NOW + 50 * DAY }, null) + 'c2ln', key: 'k' },
+    { name: 'html in claims', token: jwt({ alg: 'HS256', typ: '<b>JWT</b>' }, { sub: '<img src=x onerror=alert(1)>', aud: '&amp; "quoted" \\ escaped', iss: 'a\u2028b', nested: { list: [1, -2.5e3, true, null, 'x'] }, exp: NOW + 10 }, HS_SECRET), key: HS_SECRET },
+    { name: 'unicode payload', token: jwt({ alg: 'HS256' }, { name: 'Zoë 日本 🚀', exp: NOW + 400 * DAY }, HS_SECRET), key: HS_SECRET },
+    { name: 'whitespace only', token: '  \n\t ' }
+  ];
+  for (const c of cases) if (c.key === undefined) delete c.key;
+  return { fixedNow: FIXED_NOW, cases };
+}
+
+/* Replace a random signature with a fixed marker everywhere it appears in a recording. */
+function maskSignature(value, signature) {
+  if (!signature) return value;
+  return JSON.parse(JSON.stringify(value).split(signature).join('[signature]'));
+}
+
+module.exports = { FIXED_NOW, HS_SECRET, build, maskSignature, jwt, part, sign };

@@ -7,7 +7,13 @@
  * file://, and <out>/shots/*.png for a few screens in light and dark mode at
  * desktop and 390 px phone width.
  *
- * Usage: node tools/capture.js <out-dir> [--no-shots]
+ * Keys are generated for each run, so signatures differ between runs. The
+ * recordings mask them, but screenshots show them: the run also writes the
+ * cases it used to <out>/cases.json, and --cases reuses them so two runs can
+ * be compared pixel for pixel. <out> should be under scratch/, which is not
+ * committed, because cases.json holds the generated private keys.
+ *
+ * Usage: node tools/capture.js <out-dir> [--no-shots] [--cases <file>]
  *        node tools/capture.js --baseline   (rewrites tests/fixtures/baseline.json;
  *        Chromium and Firefox must show the same thing, so one file covers both)
  */
@@ -17,7 +23,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 const { chromium, firefox } = require('@playwright/test');
-const { fixtures, FILE_URL, CONTEXT_OPTIONS, openApp, enterCase, captureAll } = require('../tests/browser/capture.js');
+const { build, FILE_URL, CONTEXT_OPTIONS, openApp, enterCase, captureAll } = require('../tests/browser/capture.js');
 
 const PORT = 4174;
 const SERVER_URL = 'http://127.0.0.1:' + PORT + '/';
@@ -28,9 +34,14 @@ async function main() {
   const args = process.argv.slice(2);
   const baseline = args.includes('--baseline');
   const shots = !baseline && !args.includes('--no-shots');
-  const out = baseline ? null : args.find((a) => !a.startsWith('--'));
-  if (!out && !baseline) throw new Error('Usage: node tools/capture.js <out-dir> [--no-shots] | --baseline');
-  if (out) fs.mkdirSync(out, { recursive: true });
+  const casesAt = args.indexOf('--cases');
+  const out = baseline ? null : args.find((a, i) => !a.startsWith('--') && i !== casesAt + 1);
+  if (!out && !baseline) throw new Error('Usage: node tools/capture.js <out-dir> [--no-shots] [--cases <file>] | --baseline');
+  const cases = casesAt >= 0 ? JSON.parse(fs.readFileSync(args[casesAt + 1], 'utf8')) : build().cases;
+  if (out) {
+    fs.mkdirSync(out, { recursive: true });
+    fs.writeFileSync(path.join(out, 'cases.json'), JSON.stringify(cases, null, 2) + '\n');
+  }
   const recorded = {};
 
   const server = spawn(process.execPath, [path.join(__dirname, 'serve.js'), String(PORT)], { stdio: ['ignore', 'pipe', 'inherit'] });
@@ -43,7 +54,7 @@ async function main() {
         const modes = baseline ? [['server', SERVER_URL]] : [['server', SERVER_URL], ['file', FILE_URL]];
         for (const [mode, url] of modes) {
           const context = await browser.newContext(CONTEXT_OPTIONS);
-          const state = await captureAll(await context.newPage(), url);
+          const state = await captureAll(await context.newPage(), url, cases);
           await context.close();
           recorded[name] = state;
           if (baseline) continue;
@@ -51,7 +62,7 @@ async function main() {
           fs.writeFileSync(file, JSON.stringify(state, null, 2) + '\n');
           console.log('Wrote ' + file);
         }
-        if (shots) await screenshots(browser, name, path.join(out, 'shots'));
+        if (shots) await screenshots(browser, name, path.join(out, 'shots'), cases);
       } finally {
         await browser.close();
       }
@@ -69,7 +80,7 @@ async function main() {
   }
 }
 
-async function screenshots(browser, name, dir) {
+async function screenshots(browser, name, dir, cases) {
   fs.mkdirSync(dir, { recursive: true });
   for (const scheme of ['light', 'dark']) {
     for (const [size, viewport] of Object.entries(SIZES)) {
@@ -77,7 +88,7 @@ async function screenshots(browser, name, dir) {
       const page = await context.newPage();
       await openApp(page, SERVER_URL);
       for (const screen of SCREENS) {
-        const c = fixtures.cases.find((x) => x.name === screen);
+        const c = cases.find((x) => x.name === screen);
         if (c) await enterCase(page, c);
         await page.evaluate(() => document.fonts.ready);
         const file = path.join(dir, [name, scheme, size, screen.replace(/\W+/g, '-')].join('_') + '.png');

@@ -4,14 +4,14 @@
 'use strict';
 
 const { test, expect } = require('@playwright/test');
-const { fixtures, openApp, enterCase, readState } = require('./capture.js');
+const { build, openApp, enterCase, readState } = require('./capture.js');
 const baseline = require('../fixtures/baseline.json');
 
 test('every sample token shows what the baseline recorded', async ({ page }) => {
   await openApp(page, '/');
   expect(await readState(page)).toEqual(baseline['initial sample']);
-  for (const c of fixtures.cases) {
+  for (const c of build().cases) {
     await enterCase(page, c);
-    expect(await readState(page), c.name).toEqual(baseline[c.name]);
+    expect(await readState(page, c), c.name).toEqual(baseline[c.name]);
   }
 });

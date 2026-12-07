@@ -5,10 +5,9 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const crypto = require('crypto');
-const { fixedNow, cases } = require('../fixtures/cases.json');
-const baseline = require('../fixtures/baseline.json');
+const { fixtures, baseline, byName } = require('./helpers.js');
 
-const byName = (n) => cases.find((c) => c.name === n);
+const { fixedNow, cases } = fixtures;
 
 test('fixture names are unique and all have a baseline entry', () => {
   const names = cases.map((c) => c.name);
@@ -32,6 +31,15 @@ test('valid fixtures have correct signatures', () => {
     else ok = crypto.verify(hash, input, c.key, sig);
     assert.ok(ok, name);
   }
+});
+
+test('only cases signed with generated keys have their signature masked', () => {
+  for (const c of cases) {
+    if (!c.signature) continue;
+    assert.strictEqual(c.signature, c.token.split('.')[2], c.name);
+    assert.match(JSON.parse(Buffer.from(c.token.split('.')[0], 'base64url')).alg, /^(RS|PS|ES)/, c.name);
+  }
+  assert.ok(!byName('hs256 valid').signature);
 });
 
 test('time fixtures are relative to the frozen clock', () => {

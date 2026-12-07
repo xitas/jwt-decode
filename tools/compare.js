@@ -71,7 +71,7 @@ function main() {
   let failures = 0; let checked = 0;
   const fail = (msg) => { failures++; console.log('DIFFERENT: ' + msg); };
 
-  const jsons = fs.readdirSync(before).filter((f) => f.endsWith('.json'));
+  const jsons = fs.readdirSync(before).filter((f) => f.endsWith('.json') && f !== 'cases.json');
   for (const f of jsons) {
     const a = JSON.parse(fs.readFileSync(path.join(before, f), 'utf8'));
     const bFile = path.join(after, f);
