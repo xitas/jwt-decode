@@ -10,7 +10,14 @@ A JSON Web Token decoder built with plain HTML, CSS and JavaScript. Paste a toke
 - **Color-coded token:** header, payload and signature are shown in different colors
 - **Standard claims explained:** issuer, subject, audience, token ID, and the times `exp`, `nbf` and `iat` as readable dates with "in 2 hours" or "3 days ago"
 - **Expiry status** that tells you if a token is expired or not active yet
-- **Warnings** for risky tokens: algorithm `none`, no expiry, and times given in milliseconds
+- **Security checks**, each marked High, Medium or Info with a short explanation. They look for:
+  - algorithm `none`, and `none` in disguise (`None`, `NONE`)
+  - repeated fields; a token with two `alg`, `kid`, `crit` or `b64` values is not verified at all
+  - short or well-known HMAC secrets, and a public key used as an HMAC secret (algorithm confusion)
+  - header fields that point to keys (`jku`, `x5u`, `jwk`, `x5c`, `kid`) and `crit`
+  - missing, contradicting or very long-lived times, and times in milliseconds
+  - passwords, API keys or card numbers readable in the payload
+  - RSA keys under 2048 bits and EC keys on the wrong curve
 - **Verify the signature** for `HS`, `RS`, `PS` and `ES` algorithms with 256, 384 or 512 bits
 - **Helpful errors:** wrong number of parts, bad Base64URL, invalid JSON, and encrypted (JWE) tokens
 - **Copy** the decoded header or payload
@@ -70,7 +77,9 @@ Then visit `http://localhost:8000`.
    - For `HS256`, `HS384` and `HS512`, enter the shared secret. Tick the box if the secret is Base64 encoded (standard or URL-safe, with or without `=` padding).
    - For `RS`, `PS` and `ES` algorithms, paste the public key in `-----BEGIN PUBLIC KEY-----` format.
 
-The sample token is created in your browser and signed with the secret `demo-secret`, so you can try the signature check right away.
+4. Read the **Security checks**. Change **Allowed clock difference** or **Check at** to see how the token behaves with some clock difference, or at another moment. Neither is saved.
+
+The sample token is created in your browser and signed with the secret `demo-secret`, so you can try the signature check right away. That secret is short and well known on purpose, and the security checks say so.
 
 ## Running tests
 
@@ -97,6 +106,8 @@ A bug that is found but not fixed yet is recorded as a test that is expected to 
 ## Notes
 
 - **Decoding is not verifying.** Anyone can create a token that decodes fine. Only a successful signature check shows it was signed with the key you expect.
+- **The security checks don't prove a token is safe.** They look for common problems only.
+- The page never fetches anything a token points to, such as `jku` or `x5u` addresses, and never tries to guess a token's secret: it only checks the secret you type.
 - Never paste a private key. The page rejects keys that look private.
 - Public keys must be in the `BEGIN PUBLIC KEY` (SPKI) format. Certificates and older `BEGIN RSA PUBLIC KEY` keys need converting first. The page shows the `openssl` command for this.
 - Algorithms such as `EdDSA` and `ES256K` can be decoded but not verified here.
