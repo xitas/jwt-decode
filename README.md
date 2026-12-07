@@ -74,4 +74,4 @@ The sample token is created in your browser and signed with the secret `demo-sec
 
 ## License
 
-Add a license of your choice (for example MIT) in a `LICENSE` file.
+This project is free to use for personal and other non-commercial purposes. Commercial use needs permission first: to ask, [open an issue on GitHub](https://github.com/xitas/jwt-decode/issues). The full terms are in the [LICENSE](LICENSE) file (PolyForm Noncommercial License 1.0.0).
