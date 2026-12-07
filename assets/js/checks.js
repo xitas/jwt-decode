@@ -221,7 +221,64 @@ var Checks = (function (B64, Claims, JsonText, Keys) {
     return out;
   }
 
-  const ALL = [duplicates, algorithm, timeValues, secretStrength, keyConfusion, keyFields, critical, timeOrder];
+  /* The Luhn checksum card numbers carry. digits is a string of 0-9. */
+  function luhn(digits) {
+    let sum = 0;
+    for (let i = 0; i < digits.length; i++) {
+      let n = Number(digits[digits.length - 1 - i]);
+      if (i % 2 === 1) { n *= 2; if (n > 9) n -= 9; }
+      sum += n;
+    }
+    return digits.length > 0 && sum % 10 === 0;
+  }
+
+  /* 13 to 19 digits, optionally grouped with spaces or dashes, that pass the Luhn check. */
+  function looksLikeCard(v) {
+    if (typeof v !== 'string' && !(typeof v === 'number' && Number.isSafeInteger(v))) return false;
+    const s = String(v).trim();
+    if (!/^\d[\d -]*\d$/.test(s)) return false;
+    const digits = s.replace(/[ -]/g, '');
+    return digits.length >= 13 && digits.length <= 19 && luhn(digits);
+  }
+
+  /*
+   * Field names that suggest secrets, compared in lower case without
+   * punctuation, so "API-Key", "api_key" and "apiKey" all match. Broad words
+   * match anywhere in a name; short ones only the whole name, so "classname"
+   * is not taken for "ssn".
+   */
+  const SECRET_WORDS = ['password', 'passwd', 'passphrase', 'secret', 'apikey', 'privatekey', 'accesskey', 'creditcard', 'cardnumber'];
+  const SECRET_NAMES = ['pwd', 'pass', 'ssn', 'socialsecuritynumber', 'cvv', 'cvc', 'pin', 'refreshtoken'];
+  const secretName = (key) => {
+    const k = key.toLowerCase().replace(/[^a-z0-9]/g, '');
+    return SECRET_NAMES.includes(k) || SECRET_WORDS.some((w) => k.includes(w));
+  };
+
+  /*
+   * Data in the payload that anyone holding the token can read: JWTs are
+   * only encoded, not encrypted. Names the field, never its value.
+   */
+  function sensitiveData(d) {
+    const out = [];
+    const why = ' Anyone who has the token can read its payload: it is only encoded, not encrypted.';
+    const walk = (v, path) => {
+      if (Array.isArray(v)) { v.forEach((x, i) => walk(x, path + '[' + i + ']')); return; }
+      if (v !== null && typeof v === 'object') {
+        for (const [k, x] of Object.entries(v)) {
+          const name = path ? path + '.' + k : k;
+          const empty = x === null || x === '' || typeof x === 'boolean';
+          if (secretName(k) && !empty) out.push(finding('payload-secret', 'high', 'The payload field ' + quote(name) + ' looks like it holds a password, key or other secret.' + why));
+          else walk(x, name);
+        }
+        return;
+      }
+      if (looksLikeCard(v)) out.push(finding('payload-card', 'high', 'The payload field ' + quote(path) + ' holds what looks like a card number.' + why));
+    };
+    walk(d.payload, '');
+    return out;
+  }
+
+  const ALL = [duplicates, algorithm, timeValues, secretStrength, keyConfusion, keyFields, critical, timeOrder, sensitiveData];
 
   /*
    * Every finding for a decoded token, most serious first; within a level, in
@@ -233,7 +290,7 @@ var Checks = (function (B64, Claims, JsonText, Keys) {
     return out.map((f, i) => [f, i]).sort((a, b) => LEVELS.indexOf(a[0].level) - LEVELS.indexOf(b[0].level) || a[1] - b[1]).map(([f]) => f);
   }
 
-  return { LEVELS, CRITICAL_FIELDS, SECRET_BYTES, EXAMPLE_SECRETS, verifyRefusal, duplicates, algorithm, timeValues, secretStrength, looksLikeKey, keyConfusion, keyFields, critical, verifyUnsupported, LONG_LIFETIME, timeOrder, findings };
+  return { LEVELS, CRITICAL_FIELDS, SECRET_BYTES, EXAMPLE_SECRETS, verifyRefusal, duplicates, algorithm, timeValues, secretStrength, looksLikeKey, keyConfusion, keyFields, critical, verifyUnsupported, LONG_LIFETIME, timeOrder, luhn, looksLikeCard, sensitiveData, findings };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'),
   typeof Claims !== 'undefined' ? Claims : require('./claims.js'),
   typeof JsonText !== 'undefined' ? JsonText : require('./json.js'),

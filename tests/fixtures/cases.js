@@ -133,6 +133,7 @@ function build() {
     { name: 'crit and b64 false', token: jwt({ alg: 'HS256', b64: false, crit: ['b64', 'exp-ext'] }, claims, HS_SECRET), key: HS_SECRET },
     { name: 'times contradict', token: jwt({ alg: 'HS256' }, { sub: 'x', iat: NOW + 2 * HOUR, nbf: NOW + 3 * DAY, exp: NOW + HOUR }, HS_SECRET) },
     { name: 'very long lifetime', token: jwt({ alg: 'HS256' }, { sub: 'x', iat: NOW - HOUR, exp: NOW + 3 * 365 * DAY }, HS_SECRET) },
+    { name: 'readable secrets', token: jwt({ alg: 'HS256' }, { sub: 'x', exp: NOW + HOUR, Password: 'hunter2', billing: { card: '4111 1111 1111 1111' } }, HS_SECRET) },
     { name: 'unsupported alg', token: jwt({ alg: 'EdDSA' }, { sub: 'x', exp: NOW + 50 * DAY }, null) + 'c2ln', key: 'k' },
     { name: 'html in claims', token: jwt({ alg: 'HS256', typ: '<b>JWT</b>' }, { sub: '<img src=x onerror=alert(1)>', aud: '&amp; "quoted" \\ escaped', iss: 'a\u2028b', nested: { list: [1, -2.5e3, true, null, 'x'] }, exp: NOW + 10 }, HS_SECRET), key: HS_SECRET },
     { name: 'large numbers', token: rawToken('{"alg":"HS256"}', '{"sub":"x","id":12345678901234567890,"exp":99999999999999999999,"ratio":1.50,"big":2E+3,"tiny":-0.000001e-1}', HS_SECRET), key: HS_SECRET },

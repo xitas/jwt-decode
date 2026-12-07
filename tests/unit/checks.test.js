@@ -299,6 +299,50 @@ test('timeOrder: a lifetime of more than a year, from iat to exp', () => {
   assert.deepStrictEqual(Checks.timeOrder({ header: {}, payload: { exp: 1e10 } }, { now: 0 }), []);
 });
 
+test('sensitiveData: secret-looking field names in any letter case, with their path, never the value', () => {
+  const sd = (payload) => Checks.sensitiveData({ header: {}, payload });
+  for (const key of ['password', 'Password', 'PASSWORD', 'db_password', 'userPassword', 'passwd', 'pwd', 'PWD', 'pass', 'secret', 'client_secret', 'Client-Secret',
+    'api_key', 'apiKey', 'API-KEY', 'x-api-key', 'private_key', 'aws_access_key_id', 'ssn', 'SSN', 'social_security_number', 'credit_card', 'cardNumber', 'cvv', 'CVC', 'pin', 'refresh_token']) {
+    const f = sd({ [key]: 'hunter2' });
+    assert.deepStrictEqual(f.map((x) => [x.id, x.level]), [['payload-secret', 'high']], key);
+    assert.strictEqual(f[0].text, 'The payload field ' + JSON.stringify(key) + ' looks like it holds a password, key or other secret. Anyone who has the token can read its payload: it is only encoded, not encrypted.');
+    assert.ok(!f[0].text.includes('hunter2'));
+  }
+  assert.match(sd({ user: { profile: { Password: 'x' } } })[0].text, /field "user\.profile\.Password"/);
+  assert.match(sd({ list: [{ api_key: 'x' }] })[0].text, /field "list\[0\]\.api_key"/);
+  // Names that only contain the letters of a short word, and empty values, are fine.
+  for (const key of ['classname', 'lessons', 'spinner', 'passenger', 'compass', 'sub', 'name', 'keyId', 'pins']) {
+    assert.deepStrictEqual(sd({ [key]: 'x' }), [], key);
+  }
+  for (const v of [null, '', false, true]) assert.deepStrictEqual(sd({ password: v }), [], String(v));
+  assert.strictEqual(sd({ password: 12345 }).length, 1);
+  assert.strictEqual(sd({ password: { hash: 'x' } }).length, 1, 'an object under a secret name is flagged once');
+});
+
+test('sensitiveData: card numbers that pass the Luhn check, 13 to 19 digits', () => {
+  const sd = (v) => Checks.sensitiveData({ header: {}, payload: { note: v } }).map((f) => f.id);
+  for (const v of ['4111111111111111', '4111 1111 1111 1111', '4111-1111-1111-1111', '378282246310005', '6011111111111117', 4111111111111111, '4222222222222']) {
+    assert.deepStrictEqual(sd(v), ['payload-card'], String(v));
+  }
+  assert.strictEqual(Checks.sensitiveData({ header: {}, payload: { a: { b: ['4111111111111111'] } } })[0].text,
+    'The payload field "a.b[0]" holds what looks like a card number. Anyone who has the token can read its payload: it is only encoded, not encrypted.');
+  // Fails Luhn, wrong length, or not just digits.
+  for (const v of ['4111111111111112', '411111111111', '41111111111111111111', '4111x1111111111111', '1780000000', 'id-4111111111111111', 1780311600, 12.5]) {
+    assert.deepStrictEqual(sd(v), [], String(v));
+  }
+  // Exactly 13 and 19 digits count, 12 and 20 do not, each with a valid checksum.
+  const withCheckDigit = (body) => body + [...'0123456789'].find((c) => Checks.luhn(body + c));
+  for (const [len, ok] of [[12, false], [13, true], [19, true], [20, false]]) {
+    const n = withCheckDigit('4' + '1'.repeat(len - 2));
+    assert.strictEqual(n.length, len);
+    assert.ok(Checks.luhn(n));
+    assert.strictEqual(Checks.looksLikeCard(n), ok, len + ' digits');
+  }
+  assert.ok(Checks.luhn('79927398713'));
+  assert.ok(!Checks.luhn('79927398710'));
+  assert.ok(!Checks.luhn(''));
+});
+
 test('several warnings come in a fixed order', () => {
   assert.deepStrictEqual(w({ alg: 'none' }, { nbf: 'soon', iat: 1780000000000 }), [NONE, NO_EXP, notNumber('nbf', 'string'), millis('iat')]);
   assert.deepStrictEqual(w({}, { exp: 2e12, nbf: 2e12, iat: 2e12 }), [NO_ALG, millis('exp'), millis('nbf'), millis('iat')]);
