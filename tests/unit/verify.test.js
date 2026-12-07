@@ -4,7 +4,11 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { load, fixtures, baseline } = require('./helpers.js');
+const crypto = require('crypto');
+const fs = require('fs');
+const vm = require('vm');
+const { JS, load, fixtures, baseline } = require('./helpers.js');
+const { jwt } = require('../fixtures/cases.js');
 const B64 = load('base64url.js');
 const Jwt = load('jwt.js');
 const Verify = load('verify.js');
@@ -12,9 +16,50 @@ const Verify = load('verify.js');
 const OK = 'Signature verified. The token was signed with this key and has not been changed.';
 const BAD = 'Invalid signature. The key does not match, or the token was changed.';
 
+/* What the page would show: OK, BAD, or the UserError message. */
 async function result(d, key, b64) {
   try { return (await Verify.checkSignature(d, key, b64)) ? OK : BAD; } catch (e) { return e instanceof B64.UserError ? e.message : 'unexpected: ' + e; }
 }
+
+/* A right and a wrong key for every algorithm, made fresh for this run. */
+function keysFor() {
+  const gen = (type, opts) => crypto.generateKeyPairSync(type, opts);
+  const rsa = [gen('rsa', { modulusLength: 2048 }), gen('rsa', { modulusLength: 2048 })];
+  const ec = (curve) => [gen('ec', { namedCurve: curve }), gen('ec', { namedCurve: curve })];
+  const curves = { 256: ec('P-256'), 384: ec('P-384'), 512: ec('P-521') };
+  const pub = (k) => k.publicKey.export({ type: 'spki', format: 'pem' });
+  const out = {};
+  for (const bits of ['256', '384', '512']) {
+    out['HS' + bits] = { sign: 'secret-' + bits, right: 'secret-' + bits, wrong: 'secret-' + bits + '!' };
+    for (const kind of ['RS', 'PS']) out[kind + bits] = { sign: rsa[0].privateKey, right: pub(rsa[0]), wrong: pub(rsa[1]) };
+    out['ES' + bits] = { sign: curves[bits][0].privateKey, right: pub(curves[bits][0]), wrong: pub(curves[bits][1]) };
+  }
+  return out;
+}
+const KEYS = keysFor();
+const CLAIMS = { sub: 'user', exp: 1780000000 };
+
+const swap = (token, i, part) => token.split('.').map((p, j) => (j === i ? part : p)).join('.');
+const encode = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+
+for (const [alg, k] of Object.entries(KEYS)) {
+  test(alg + ': right key, wrong key, changed payload, changed header, empty signature', async () => {
+    const token = jwt({ alg, typ: 'JWT' }, CLAIMS, k.sign);
+    assert.strictEqual(await result(Jwt.decode(token), k.right), OK, 'right key');
+    assert.strictEqual(await result(Jwt.decode(token), k.wrong), BAD, 'wrong key');
+    assert.strictEqual(await result(Jwt.decode(swap(token, 1, encode({ ...CLAIMS, sub: 'admin' }))), k.right), BAD, 'changed payload');
+    assert.strictEqual(await result(Jwt.decode(swap(token, 0, encode({ alg, typ: 'JWS' }))), k.right), BAD, 'changed header');
+    assert.strictEqual(await result(Jwt.decode(swap(token, 2, '')), k.right), 'This token has no signature to check.', 'empty signature');
+  });
+}
+
+test('ES signatures must be in the raw JOSE format, not DER', async () => {
+  const k = KEYS.ES256;
+  const token = jwt({ alg: 'ES256' }, CLAIMS, k.sign);
+  const [h, p] = token.split('.');
+  const derSig = crypto.sign('sha256', Buffer.from(h + '.' + p), k.sign).toString('base64url');
+  assert.strictEqual(await result(Jwt.decode(h + '.' + p + '.' + derSig), k.right), BAD);
+});
 
 test('every fixture with a key gives the result the page showed', async () => {
   for (const c of fixtures.cases) {
@@ -24,17 +69,50 @@ test('every fixture with a key gives the result the page showed', async () => {
   }
 });
 
-test('explains tokens it cannot check', async () => {
+test('HS secrets: used exactly as typed, or as Base64URL when ticked', async () => {
+  const raw = crypto.randomBytes(32);
+  const token = jwt({ alg: 'HS256' }, CLAIMS, raw);
+  const b64 = raw.toString('base64url');
+  assert.strictEqual(await result(Jwt.decode(token), b64, true), OK);
+  assert.strictEqual(await result(Jwt.decode(token), '  ' + b64 + '\n', true), OK, 'trimmed when Base64URL');
+  assert.strictEqual(await result(Jwt.decode(token), b64, false), BAD, 'not decoded when unticked');
+  const spaced = jwt({ alg: 'HS256' }, CLAIMS, ' secret ');
+  assert.strictEqual(await result(Jwt.decode(spaced), ' secret ', false), OK);
+  assert.strictEqual(await result(Jwt.decode(spaced), 'secret', false), BAD, 'not trimmed when typed');
+  assert.strictEqual(await result(Jwt.decode(token), 'not base64!', true), 'The secret is not valid Base64URL text.');
+});
+
+test('a public key for the wrong kind of algorithm is explained', async () => {
+  const rsToken = Jwt.decode(jwt({ alg: 'RS256' }, CLAIMS, KEYS.RS256.sign));
+  const esToken = Jwt.decode(jwt({ alg: 'ES256' }, CLAIMS, KEYS.ES256.sign));
+  assert.strictEqual(await result(rsToken, KEYS.ES256.right), 'This key cannot be used with RS256. Check that the key type matches the algorithm.');
+  assert.strictEqual(await result(esToken, KEYS.RS256.right), 'This key cannot be used with ES256. Check that the key type matches the algorithm.');
+  assert.strictEqual(await result(esToken, KEYS.ES384.right), 'This key cannot be used with ES256. Check that the key type matches the algorithm.');
+});
+
+test('unsupported or missing algorithms, and bad signatures', async () => {
   const d = (alg, sig) => ({ header: { alg }, parts: ['a', 'b', sig] });
+  assert.strictEqual(await result(d('EdDSA', 'c2ln'), 'k'), 'Signature checks are not supported for alg "EdDSA". Supported: HS, RS, PS and ES with 256, 384 or 512.');
+  assert.match(await result(d('none', ''), 'k'), /not supported for alg "none"/);
   assert.match(await result(d(undefined, 'c2ln'), 'k'), /not supported for alg "undefined"/);
-  assert.strictEqual(await result(d('HS256', ''), 'k'), 'This token has no signature to check.');
+  assert.match(await result(d(256, 'c2ln'), 'k'), /not supported for alg "256"/);
   assert.strictEqual(await result(d('HS256', 'a'), 'k'), 'The signature is not valid Base64URL text.');
+});
+
+test('without Web Crypto (an insecure page) the check explains why', async () => {
+  const ctx = vm.createContext({ atob, btoa, TextEncoder, TextDecoder });
+  for (const f of ['base64url.js', 'keys.js', 'verify.js']) vm.runInContext(fs.readFileSync(JS + '/' + f, 'utf8'), ctx);
+  const d = { header: { alg: 'HS256' }, parts: ['a', 'b', 'c2ln'] };
+  await assert.rejects(ctx.Verify.checkSignature(d, 'k', false), { message: 'Signature checks need a secure page (https or localhost).' });
+  // The sample still loads, with a placeholder signature.
+  assert.match(await ctx.Verify.makeSample(), /\.c2FtcGxlLXNpZ25hdHVyZQ$/);
 });
 
 test('the sample token is signed with the sample secret and valid for an hour', async () => {
   const d = Jwt.decode(await Verify.makeSample());
-  assert.strictEqual(d.header.alg, 'HS256');
+  assert.deepStrictEqual(d.header, { alg: 'HS256', typ: 'JWT' });
   assert.strictEqual(d.payload.exp - d.payload.iat, 3600);
-  assert.ok(await Verify.checkSignature(d, Verify.SAMPLE_SECRET, false));
-  assert.ok(!(await Verify.checkSignature(d, Verify.SAMPLE_SECRET + 'x', false)));
+  assert.strictEqual(d.payload.nbf, d.payload.iat);
+  assert.strictEqual(await result(d, Verify.SAMPLE_SECRET), OK);
+  assert.strictEqual(await result(d, Verify.SAMPLE_SECRET + 'x'), BAD);
 });

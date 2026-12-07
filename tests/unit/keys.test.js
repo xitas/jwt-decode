@@ -7,22 +7,74 @@ const { load, baseline, byName } = require('./helpers.js');
 const B64 = load('base64url.js');
 const Keys = load('keys.js');
 
-test('reads an SPKI public key to its DER bytes', () => {
-  const pem = byName('rs256 valid').key;
-  const der = crypto.createPublicKey(pem).export({ type: 'spki', format: 'der' });
-  assert.deepStrictEqual(Buffer.from(Keys.pemToDer(pem)), der);
-  assert.deepStrictEqual(Buffer.from(Keys.pemToDer('junk before\n' + pem.replace(/\n/g, '\r\n') + 'after')), der);
+const PRIVATE = 'That looks like a private key. Paste the public key instead, which starts with "-----BEGIN PUBLIC KEY-----".';
+const CERT = 'That is a certificate. Paste the public key from it instead (for example with: openssl x509 -pubkey -noout).';
+const PKCS1 = 'That is an older PKCS#1 key. Convert it to the "BEGIN PUBLIC KEY" format (for example with: openssl rsa -RSAPublicKey_in -pubout).';
+const NOT_PEM = 'Paste a public key that starts with "-----BEGIN PUBLIC KEY-----".';
+const BROKEN = 'The public key could not be read. Check that it was copied completely.';
+
+const rejects = (pem, message) => assert.throws(() => Keys.pemToDer(pem), (e) => e instanceof B64.UserError && e.message === message);
+
+const rsa = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+const ec = crypto.generateKeyPairSync('ec', { namedCurve: 'P-384' });
+const der = (k) => k.publicKey.export({ type: 'spki', format: 'der' });
+const pem = (k) => k.publicKey.export({ type: 'spki', format: 'pem' });
+
+test('reads RSA and EC public keys to their DER bytes', () => {
+  assert.deepStrictEqual(Buffer.from(Keys.pemToDer(pem(rsa))), der(rsa));
+  assert.deepStrictEqual(Buffer.from(Keys.pemToDer(pem(ec))), der(ec));
 });
 
-test('rejects private keys, certificates, PKCS#1 and broken keys with the shown message', () => {
-  for (const name of ['private key', 'certificate', 'pkcs1 public key', 'not a pem key', 'broken pem body']) {
-    assert.throws(() => Keys.pemToDer(byName(name).key), (e) => e instanceof B64.UserError && e.message === baseline[name].verify.text, name);
+test('tolerates CRLF, indentation, missing line breaks and text around the key', () => {
+  const p = pem(rsa);
+  const body = p.replace(/-----[A-Z ]+-----/g, '').replace(/\s+/g, '');
+  for (const variant of [
+    p.replace(/\n/g, '\r\n'),
+    p.split('\n').map((l) => '   ' + l).join('\n'),
+    '-----BEGIN PUBLIC KEY-----' + body + '-----END PUBLIC KEY-----',
+    'Here is my key:\n' + p + '\nthanks'
+  ]) {
+    assert.deepStrictEqual(Buffer.from(Keys.pemToDer(variant)), der(rsa));
   }
-  assert.throws(() => Keys.pemToDer('-----BEGIN EC PRIVATE KEY-----'), /private key/);
+});
+
+test('the first public key wins when two are pasted', () => {
+  assert.deepStrictEqual(Buffer.from(Keys.pemToDer(pem(ec) + pem(rsa))), der(ec));
+});
+
+test('private keys are rejected in every format', () => {
+  rejects(rsa.privateKey.export({ type: 'pkcs8', format: 'pem' }), PRIVATE);
+  rejects(rsa.privateKey.export({ type: 'pkcs1', format: 'pem' }), PRIVATE);
+  rejects(ec.privateKey.export({ type: 'sec1', format: 'pem' }), PRIVATE);
+  rejects(rsa.privateKey.export({ type: 'pkcs8', format: 'pem', cipher: 'aes-256-cbc', passphrase: 'x' }), PRIVATE);
+  // Even next to a public key: a private key must never be accepted.
+  rejects(pem(rsa) + rsa.privateKey.export({ type: 'pkcs8', format: 'pem' }), PRIVATE);
+  rejects('-----BEGIN OPENSSH PRIVATE KEY-----', PRIVATE);
+});
+
+test('certificates and PKCS#1 public keys get a conversion hint', () => {
+  rejects(byName('certificate').key, CERT);
+  rejects(rsa.publicKey.export({ type: 'pkcs1', format: 'pem' }), PKCS1);
+});
+
+test('text that is not a PEM key, or a broken one', () => {
+  for (const s of ['', 'just text', '-----BEGIN PUBLIC KEY-----\nMIIB', 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA']) rejects(s, NOT_PEM);
+  rejects('-----BEGIN PUBLIC KEY-----\nMIIB$$$\n-----END PUBLIC KEY-----', BROKEN);
+  rejects('-----BEGIN PUBLIC KEY-----\nMIIB-_\n-----END PUBLIC KEY-----', BROKEN);
+  assert.deepStrictEqual(Keys.pemToDer('-----BEGIN PUBLIC KEY----------END PUBLIC KEY-----'), new Uint8Array(0));
+});
+
+test('the messages match what the page showed', () => {
+  for (const [name, message] of [['private key', PRIVATE], ['certificate', CERT], ['pkcs1 public key', PKCS1], ['not a pem key', NOT_PEM], ['broken pem body', BROKEN]]) {
+    assert.strictEqual(baseline[name].verify.text, message, name);
+    rejects(byName(name).key, message);
+  }
 });
 
 test('supported algorithms and curves', () => {
-  for (const a of ['HS256', 'RS384', 'PS512', 'ES256']) assert.ok(Keys.ALG.test(a), a);
-  for (const a of ['none', 'EdDSA', 'ES256K', 'HS1024', 'hs256', 'RS256 ']) assert.ok(!Keys.ALG.test(a), a);
+  for (const kind of ['HS', 'RS', 'PS', 'ES']) {
+    for (const bits of ['256', '384', '512']) assert.deepStrictEqual(Keys.ALG.exec(kind + bits).slice(1), [kind, bits]);
+  }
+  for (const a of ['none', 'EdDSA', 'ES256K', 'HS1024', 'HS', 'hs256', 'RS256 ', ' RS256', 'RSA256']) assert.strictEqual(Keys.ALG.exec(a), null, a);
   assert.deepStrictEqual(Keys.CURVES, { 256: 'P-256', 384: 'P-384', 512: 'P-521' });
 });
