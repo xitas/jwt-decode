@@ -46,9 +46,19 @@ test('missing or non-string alg', () => {
   }
 });
 
-test('alg none in any case', () => {
-  for (const alg of ['none', 'None', 'NONE', 'nOnE']) assert.deepStrictEqual(w({ alg }, OK), [NONE], alg);
-  assert.deepStrictEqual(w({ alg: 'none ' }, OK), []);
+test('alg none, written exactly', () => {
+  assert.deepStrictEqual(w({ alg: 'none' }, OK), [NONE]);
+  assert.strictEqual(Checks.algorithm({ header: { alg: 'none' }, payload: OK })[0].status, undefined);
+});
+
+test('none in disguise: other letter case or spaces, shown in the status line too', () => {
+  for (const alg of ['None', 'NONE', 'nOnE', 'nonE', ' none', 'none ', '\tNone\n']) {
+    const f = Checks.algorithm({ header: { alg }, payload: OK });
+    assert.deepStrictEqual(f.map((x) => [x.id, x.level, x.status]), [['none-disguised', 'high', true]], JSON.stringify(alg));
+    assert.strictEqual(f[0].text, 'The algorithm is ' + JSON.stringify(alg) + ', a disguised "none". It is used to trick libraries into accepting a token with no signature.');
+  }
+  // Not none: other words, or none with letters around it.
+  for (const alg of ['HS256', 'nonce', 'none1', 'n0ne', 'nones', 'no ne']) assert.deepStrictEqual(Checks.algorithm({ header: { alg }, payload: OK }), [], alg);
 });
 
 test('no exp claim', () => {

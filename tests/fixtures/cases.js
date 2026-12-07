@@ -103,6 +103,7 @@ function build() {
     { name: 'expired', token: jwt({ alg: 'HS256', typ: 'JWT' }, { ...claims, iat: NOW - 3 * DAY, nbf: NOW - 3 * DAY, exp: NOW - 2 * DAY }, HS_SECRET), key: HS_SECRET },
     { name: 'not yet active', token: jwt({ alg: 'HS256', typ: 'JWT' }, { ...claims, nbf: NOW + 5 * DAY, exp: NOW + 40 * DAY }, HS_SECRET), key: HS_SECRET },
     { name: 'alg none', token: jwt({ alg: 'none', typ: 'JWT' }, claims, null), key: 'anything' },
+    { name: 'none in disguise', token: jwt({ alg: 'NoNe', typ: 'JWT' }, claims, null), key: 'anything' },
     { name: 'times in milliseconds', token: jwt({ alg: 'HS256' }, { ...claims, iat: (NOW - HOUR) * 1000, nbf: (NOW - HOUR) * 1000, exp: (NOW + 3 * DAY) * 1000 }, HS_SECRET), key: HS_SECRET },
     { name: 'missing exp', token: jwt({ alg: 'HS256' }, { sub: 'user_1234', iat: NOW - 400 * DAY }, HS_SECRET), key: '' },
     { name: 'exp is a string', token: jwt({ alg: 'HS256' }, { sub: 'x', exp: String(NOW + HOUR) }, HS_SECRET) },

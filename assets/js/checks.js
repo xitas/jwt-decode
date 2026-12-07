@@ -52,11 +52,18 @@ var Checks = (function (Claims, JsonText) {
     return out;
   }
 
-  /* A missing algorithm, or "none". */
+  /*
+   * A missing algorithm, "none", or "none" in disguise: None, NONE, nOnE or
+   * " none " are used to slip past libraries that only reject the exact
+   * lower-case word, so the token is accepted with no signature at all.
+   */
   function algorithm(d) {
     const alg = typeof d.header.alg === 'string' ? d.header.alg : '';
     if (!alg) return [finding('no-alg', 'medium', 'The header has no "alg" value, so the signing algorithm is unknown.')];
-    if (alg.toLowerCase() === 'none') return [finding('alg-none', 'high', 'This token is unsecured: its algorithm is "none", so it has no signature. Never trust it for authentication.')];
+    if (alg === 'none') return [finding('alg-none', 'high', 'This token is unsecured: its algorithm is "none", so it has no signature. Never trust it for authentication.')];
+    if (alg.trim().toLowerCase() === 'none') {
+      return [finding('none-disguised', 'high', 'The algorithm is ' + JSON.stringify(alg) + ', a disguised "none". It is used to trick libraries into accepting a token with no signature.', true)];
+    }
     return [];
   }
 
