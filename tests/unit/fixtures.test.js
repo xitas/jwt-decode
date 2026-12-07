@@ -37,7 +37,9 @@ test('only cases signed with generated keys have their signature masked', () => 
   for (const c of cases) {
     if (!c.signature) continue;
     assert.strictEqual(c.signature, c.token.split('.')[2], c.name);
-    assert.match(JSON.parse(Buffer.from(c.token.split('.')[0], 'base64url')).alg, /^(RS|PS|ES)/, c.name);
+    // RS, PS and ES keys are generated each run; so is the public key the key-confusion token is signed with.
+    const alg = JSON.parse(Buffer.from(c.token.split('.')[0], 'base64url')).alg;
+    assert.ok(/^(RS|PS|ES)/.test(alg) || c.name === 'key confusion', c.name);
   }
   assert.ok(!byName('hs256 valid').signature);
 });

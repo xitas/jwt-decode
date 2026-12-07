@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { load, fixtures, baseline } = require('./helpers.js');
+const { load, fixtures, baseline, byName } = require('./helpers.js');
 const Jwt = load('jwt.js');
 const Checks = load('checks.js');
 
@@ -173,6 +173,33 @@ test('secretStrength: only for HS tokens with a secret entered', () => {
     assert.deepStrictEqual(Checks.secretStrength({ header: { alg }, payload: OK }, { key: 'secret' }), [], String(alg));
   }
   for (const key of [undefined, '', '   ']) assert.deepStrictEqual(Checks.secretStrength({ header: { alg: 'HS256' }, payload: OK }, { key }), []);
+});
+
+test('keyConfusion: a public key (PEM or JWK) used as an HS secret', () => {
+  const crypto = require('crypto');
+  const rsa = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const ec = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const hs = (key, alg = 'HS256') => Checks.keyConfusion({ header: { alg }, payload: OK }, { key });
+  const keys = [
+    rsa.publicKey.export({ type: 'spki', format: 'pem' }),
+    rsa.publicKey.export({ type: 'pkcs1', format: 'pem' }),
+    ec.publicKey.export({ type: 'spki', format: 'pem' }).toLowerCase(),
+    byName('certificate').key,
+    JSON.stringify(rsa.publicKey.export({ format: 'jwk' })),
+    '  ' + JSON.stringify({ keys: [ec.publicKey.export({ format: 'jwk' })] }) + '\n'
+  ];
+  for (const key of keys) {
+    const f = hs(key);
+    assert.deepStrictEqual(f.map((x) => [x.id, x.level, x.status]), [['key-confusion', 'high', true]], key.slice(0, 40));
+  }
+  assert.match(hs(keys[0])[0].text, /^The secret looks like a public key\. .*\(an algorithm confusion attack\)\.$/);
+  for (const alg of ['HS384', 'HS512']) assert.strictEqual(hs(keys[0], alg).length, 1, alg);
+  // Not key confusion: ordinary secrets, JSON that is not a key, or a public key for an RS token.
+  for (const key of ['correct horse battery staple', '{"a":1}', '{"KTY":"RSA"}', '{"keys":[]}', 'BEGIN PUBLIC KEY', '{not json']) {
+    assert.deepStrictEqual(hs(key), [], key);
+  }
+  assert.deepStrictEqual(Checks.keyConfusion({ header: { alg: 'RS256' }, payload: OK }, { key: keys[0] }), []);
+  assert.deepStrictEqual(Checks.keyConfusion({ header: { alg: 'HS256' }, payload: OK }, {}), []);
 });
 
 test('several warnings come in a fixed order', () => {

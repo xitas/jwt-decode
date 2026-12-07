@@ -118,7 +118,28 @@ var Checks = (function (B64, Claims, JsonText, Keys) {
     return out;
   }
 
-  const ALL = [duplicates, algorithm, timeValues, secretStrength];
+  /* A PEM block (public key, certificate or any other key), or a JWK or JWK set. */
+  function looksLikeKey(text) {
+    const t = text.trim();
+    if (/-----BEGIN [A-Z0-9 ]+-----/i.test(t)) return true;
+    if (!t.startsWith('{')) return false;
+    let v;
+    try { v = JSON.parse(t); } catch (e) { return false; }
+    const isJwk = (o) => o !== null && typeof o === 'object' && typeof o.kty === 'string';
+    return isJwk(v) || (v !== null && Array.isArray(v.keys) && v.keys.some(isJwk));
+  }
+
+  /*
+   * An HS token checked with a public key as its "secret": the algorithm
+   * confusion attack. A server that verifies HS tokens with its public key
+   * can be fooled by anyone, because the public key is public.
+   */
+  function keyConfusion(d, ctx) {
+    if (Keys.kind(d.header.alg) !== 'secret' || !ctx.key || !looksLikeKey(ctx.key)) return [];
+    return [finding('key-confusion', 'high', 'The secret looks like a public key. With an HS algorithm, anyone who has that key can sign tokens a server will accept if it uses its public key as the secret (an algorithm confusion attack).', true)];
+  }
+
+  const ALL = [duplicates, algorithm, timeValues, secretStrength, keyConfusion];
 
   /*
    * Every finding for a decoded token, most serious first; within a level, in
@@ -130,7 +151,7 @@ var Checks = (function (B64, Claims, JsonText, Keys) {
     return out.map((f, i) => [f, i]).sort((a, b) => LEVELS.indexOf(a[0].level) - LEVELS.indexOf(b[0].level) || a[1] - b[1]).map(([f]) => f);
   }
 
-  return { LEVELS, CRITICAL_FIELDS, SECRET_BYTES, EXAMPLE_SECRETS, verifyRefusal, duplicates, algorithm, timeValues, secretStrength, findings };
+  return { LEVELS, CRITICAL_FIELDS, SECRET_BYTES, EXAMPLE_SECRETS, verifyRefusal, duplicates, algorithm, timeValues, secretStrength, looksLikeKey, keyConfusion, findings };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'),
   typeof Claims !== 'undefined' ? Claims : require('./claims.js'),
   typeof JsonText !== 'undefined' ? JsonText : require('./json.js'),
