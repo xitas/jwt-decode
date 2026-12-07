@@ -148,7 +148,7 @@
   /* Run every check on the current token and show the results. */
   function runChecks() {
     if (!cur) return;
-    cur.findings = Checks.findings(cur, {});
+    cur.findings = Checks.findings(cur, { key: el.key.value, keyIsB64: el.b64.checked });
     renderFindings(cur.findings, 'No problems found.');
   }
 
@@ -315,6 +315,7 @@
 
   async function verify() {
     const run = ++verifyRun;
+    runChecks(); // some checks look at the key, so run them again whenever it changes
     if (!cur) { showVerify('idle', 'Decode a token first, then enter a key to check the signature.', 'unchecked'); return; }
     const refusal = Checks.verifyRefusal(cur);
     if (refusal) { showVerify('info', refusal, 'refused'); return; }

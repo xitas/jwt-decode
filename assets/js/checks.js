@@ -8,9 +8,9 @@
  * and the page never says so.
  *
  * Global: Checks. Pure: no DOM access, loaded in Node by the unit tests.
- * Needs: Claims, JsonText.
+ * Needs: B64, Claims, JsonText, Keys.
  */
-var Checks = (function (Claims, JsonText) {
+var Checks = (function (B64, Claims, JsonText, Keys) {
   'use strict';
 
   const isNum = Claims.isNum;
@@ -83,7 +83,42 @@ var Checks = (function (Claims, JsonText) {
     return out;
   }
 
-  const ALL = [duplicates, algorithm, timeValues];
+  /* Shortest secret each HS algorithm needs: as many bytes as its hash. */
+  const SECRET_BYTES = { HS256: 32, HS384: 48, HS512: 64 };
+
+  /*
+   * Example secrets from docs, tutorials and this page's own sample. Checked
+   * against what the person typed only; this page never tries to guess a
+   * token's secret. Compared ignoring letter case and surrounding spaces.
+   */
+  const EXAMPLE_SECRETS = [
+    'secret', 'your-256-bit-secret', 'your-384-bit-secret', 'your-512-bit-secret',
+    'changeme', 'change-me', 'change_me', 'password', 'passw0rd', '123456', '12345678',
+    'mysecret', 'my-secret', 'my_secret', 'secretkey', 'secret-key', 'secret_key',
+    'jwt-secret', 'jwt_secret', 'jwtsecret', 'supersecret', 'super-secret', 'test', 'demo-secret'
+  ];
+
+  /*
+   * ctx.key is the text in the key box, ctx.keyIsB64 whether "Base64 encoded"
+   * is ticked. Only for HS tokens with a secret entered.
+   */
+  function secretStrength(d, ctx) {
+    const alg = d.header.alg;
+    if (Keys.kind(alg) !== 'secret' || !ctx.key || !ctx.key.trim()) return [];
+    const out = [];
+    if (EXAMPLE_SECRETS.includes(ctx.key.trim().toLowerCase())) {
+      out.push(finding('secret-example', 'high', 'The secret is a well-known example value, so anyone could sign tokens with it.'));
+    }
+    let bytes;
+    try { bytes = ctx.keyIsB64 ? B64.anyToBytes(ctx.key).length : new TextEncoder().encode(ctx.key).length; } catch (e) { return out; }
+    const need = SECRET_BYTES[alg];
+    if (bytes < need) {
+      out.push(finding('secret-short', 'high', 'The secret is ' + bytes + ' byte' + (bytes === 1 ? '' : 's') + ' long, but ' + alg + ' needs at least ' + need + '. A short secret can be found by trying many values offline.'));
+    }
+    return out;
+  }
+
+  const ALL = [duplicates, algorithm, timeValues, secretStrength];
 
   /*
    * Every finding for a decoded token, most serious first; within a level, in
@@ -95,8 +130,10 @@ var Checks = (function (Claims, JsonText) {
     return out.map((f, i) => [f, i]).sort((a, b) => LEVELS.indexOf(a[0].level) - LEVELS.indexOf(b[0].level) || a[1] - b[1]).map(([f]) => f);
   }
 
-  return { LEVELS, CRITICAL_FIELDS, verifyRefusal, duplicates, algorithm, timeValues, findings };
-})(typeof Claims !== 'undefined' ? Claims : require('./claims.js'),
-  typeof JsonText !== 'undefined' ? JsonText : require('./json.js'));
+  return { LEVELS, CRITICAL_FIELDS, SECRET_BYTES, EXAMPLE_SECRETS, verifyRefusal, duplicates, algorithm, timeValues, secretStrength, findings };
+})(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'),
+  typeof Claims !== 'undefined' ? Claims : require('./claims.js'),
+  typeof JsonText !== 'undefined' ? JsonText : require('./json.js'),
+  typeof Keys !== 'undefined' ? Keys : require('./keys.js'));
 
 if (typeof module !== 'undefined' && module.exports) module.exports = Checks;

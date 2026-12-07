@@ -21,7 +21,7 @@ test('every fixture gives the findings the page showed', () => {
   for (const c of fixtures.cases) {
     const d = Jwt.decode(c.token);
     if (!d.header) continue;
-    const shown = Checks.findings(d, {}).map((f) => f.level + ': ' + f.text);
+    const shown = Checks.findings(d, { key: c.key || '', keyIsB64: !!c.b64 }).map((f) => f.level + ': ' + f.text);
     assert.deepStrictEqual(shown.length ? shown : ['No problems found.'], baseline[c.name].findings, c.name);
   }
 });
@@ -128,6 +128,51 @@ test('verifyRefusal: a repeated alg, kid, crit or b64 in the header refuses veri
   assert.strictEqual(refusal('{"alg":"HS256","ALG":"none"}'), null);
   assert.strictEqual(Checks.verifyRefusal({ header: { alg: 'HS256' }, payload: {} }), null);
   assert.deepStrictEqual(Checks.CRITICAL_FIELDS, ['alg', 'kid', 'crit', 'b64']);
+});
+
+test('secretStrength: shorter than the algorithm needs, exactly at each limit', () => {
+  const ids = (alg, key, keyIsB64) => Checks.secretStrength({ header: { alg }, payload: OK }, { key, keyIsB64 }).map((f) => f.id);
+  for (const [alg, need] of [['HS256', 32], ['HS384', 48], ['HS512', 64]]) {
+    assert.deepStrictEqual(ids(alg, 'k'.repeat(need - 1)), ['secret-short'], alg + ' one byte short');
+    assert.deepStrictEqual(ids(alg, 'k'.repeat(need)), [], alg + ' exactly long enough');
+    assert.deepStrictEqual(ids(alg, 'k'.repeat(need + 1)), [], alg + ' longer');
+  }
+  const f = Checks.secretStrength({ header: { alg: 'HS384' }, payload: OK }, { key: 'abc' })[0];
+  assert.deepStrictEqual([f.level, f.text], ['high', 'The secret is 3 bytes long, but HS384 needs at least 48. A short secret can be found by trying many values offline.']);
+  assert.match(Checks.secretStrength({ header: { alg: 'HS256' }, payload: OK }, { key: 'x' })[0].text, /^The secret is 1 byte long,/);
+});
+
+test('secretStrength: bytes, not characters, and Base64 secrets by their decoded length', () => {
+  const ids = (key, keyIsB64) => Checks.secretStrength({ header: { alg: 'HS256' }, payload: OK }, { key, keyIsB64 }).map((f) => f.id);
+  assert.deepStrictEqual(ids('é'.repeat(16)), [], '16 two-byte characters are 32 bytes');
+  assert.deepStrictEqual(ids('é'.repeat(15) + 'a'), ['secret-short'], '31 bytes');
+  // As typed, spaces count; a Base64 secret counts the bytes it decodes to.
+  assert.deepStrictEqual(ids(' '.repeat(31) + 'a'), []);
+  assert.deepStrictEqual(ids(Buffer.alloc(32, 7).toString('base64'), true), []);
+  assert.deepStrictEqual(ids(Buffer.alloc(31, 7).toString('base64'), true), ['secret-short']);
+  assert.deepStrictEqual(ids(Buffer.alloc(31, 7).toString('base64'), false), [], 'unticked: the 44 characters are the secret');
+  // A Base64 secret that does not decode is left to the verify box to explain.
+  assert.deepStrictEqual(ids('not base64!', true), []);
+});
+
+test('secretStrength: well-known example secrets in any letter case', () => {
+  const ids = (key) => Checks.secretStrength({ header: { alg: 'HS256' }, payload: OK }, { key }).map((f) => f.id);
+  for (const key of ['secret', 'SECRET', ' Secret\n', 'your-256-bit-secret', 'changeme', 'password', 'demo-secret']) {
+    assert.ok(ids(key).includes('secret-example'), JSON.stringify(key));
+  }
+  const long = 'your-256-bit-secret'.padEnd(40, 'x');
+  assert.deepStrictEqual(ids(long), [], 'a longer value that only starts like an example');
+  const f = Checks.secretStrength({ header: { alg: 'HS256' }, payload: OK }, { key: 'changeme' });
+  assert.deepStrictEqual(f.map((x) => x.id), ['secret-example', 'secret-short']);
+  assert.strictEqual(f[0].text, 'The secret is a well-known example value, so anyone could sign tokens with it.');
+  assert.doesNotMatch(f.map((x) => x.text).join(' '), /changeme/, 'never repeats the secret');
+});
+
+test('secretStrength: only for HS tokens with a secret entered', () => {
+  for (const alg of ['RS256', 'ES256', 'none', 'EdDSA', undefined]) {
+    assert.deepStrictEqual(Checks.secretStrength({ header: { alg }, payload: OK }, { key: 'secret' }), [], String(alg));
+  }
+  for (const key of [undefined, '', '   ']) assert.deepStrictEqual(Checks.secretStrength({ header: { alg: 'HS256' }, payload: OK }, { key }), []);
 });
 
 test('several warnings come in a fixed order', () => {

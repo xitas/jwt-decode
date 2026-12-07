@@ -142,8 +142,8 @@
       2. jwt.js        Jwt        split and decode a token          (needs B64)
       3. json.js       JsonText   JSON exactly as written in it
       4. claims.js     Claims     claim names, times, expiry
-      5. checks.js     Checks     security checks on a token        (needs Claims, JsonText)
-      6. keys.js       Keys       supported algorithms, PEM keys    (needs B64)
+      5. keys.js       Keys       supported algorithms, PEM keys    (needs B64)
+      6. checks.js     Checks     security checks on a token        (needs B64, Claims, JsonText, Keys)
       7. highlight.js  Highlight  escaped JSON highlighting
       8. verify.js     Verify     Web Crypto signature checks       (needs B64, Keys)
       9. theme.js      Theme      the System / Light / Dark switch  (page UI)
@@ -153,8 +153,8 @@
   <script src="assets/js/jwt.js" defer></script>
   <script src="assets/js/json.js" defer></script>
   <script src="assets/js/claims.js" defer></script>
-  <script src="assets/js/checks.js" defer></script>
   <script src="assets/js/keys.js" defer></script>
+  <script src="assets/js/checks.js" defer></script>
   <script src="assets/js/highlight.js" defer></script>
   <script src="assets/js/verify.js" defer></script>
   <script src="assets/js/theme.js" defer></script>

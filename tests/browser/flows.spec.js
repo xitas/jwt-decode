@@ -191,6 +191,8 @@ test('verify box: secrets, Base64URL secrets and every kind of public key (Web C
 test('errors and warnings are shown, and cleared by a good token', async ({ page }) => {
   await openApp(page, '/');
   const token = page.locator('#token');
+  // No key: this flow is about the token itself, not the sample's (short, well-known) secret.
+  await page.locator('#key').fill('');
 
   await token.fill(byName('bad base64url').token);
   await expect(page.locator('#status')).toHaveAttribute('data-state', 'invalid');
