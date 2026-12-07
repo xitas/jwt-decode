@@ -182,6 +182,33 @@ test('errors and warnings are shown, and cleared by a good token', async ({ page
   await expect(page.locator('#warnings')).toBeHidden();
 });
 
+test('an error never leaves the previous token on screen', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  // No frozen clock here: Playwright's clock would hide errors thrown in timers.
+  await page.goto('/');
+  await page.waitForFunction(() => document.getElementById('verifyResult').dataset.state === 'ok');
+  const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+
+  // A signature of length 4n+1 is an error found while decoding.
+  await page.locator('#token').fill(enc({ alg: 'HS256' }) + '.' + enc({ sub: 'x' }) + '.abcde');
+  await expect(page.locator('#status')).toHaveAttribute('data-state', 'invalid');
+  await expect(page.locator('#status .msg')).toHaveText('The signature is not valid Base64URL text.');
+  await expect(page.locator('#parts')).toBeHidden();
+
+  // A failure while showing a good token also resets everything.
+  await page.locator('#btnSample').click();
+  await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'ok');
+  await page.evaluate(() => { window.Highlight.json = () => { throw new Error('simulated failure'); }; });
+  await page.locator('#token').fill(byName('rs256 valid').token);
+  await expect(page.locator('#status')).toHaveAttribute('data-state', 'invalid');
+  await expect(page.locator('#status .msg')).toHaveText('This token could not be read.');
+  await expect(page.locator('#headerOut .placeholder')).toHaveText('Fix the token to see the header.');
+  await expect(page.locator('#claimsPane')).toBeHidden();
+  await expect(page.locator('#verifyResult')).toHaveText('Decode a token first, then enter a key to check the signature.');
+  expect(errors).toEqual([]);
+});
+
 test('fits a 390 px phone screen without sideways scrolling', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openApp(page, '/');

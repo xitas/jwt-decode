@@ -46,7 +46,8 @@ var Jwt = (function (B64) {
       if (!isObject(header)) return { error: 'The header must be a JSON object.' };
       const payload = parsePart(parts[1], 'payload');
       if (!isObject(payload)) return { error: 'The payload must be a JSON object of claims.' };
-      if (!/^[A-Za-z0-9_-]*$/.test(parts[2])) return { error: 'The signature is not valid Base64URL text.' };
+      // A length of 4n+1 can never be Base64URL, whatever the characters.
+      if (!/^[A-Za-z0-9_-]*$/.test(parts[2]) || parts[2].length % 4 === 1) return { error: 'The signature is not valid Base64URL text.' };
       return { token: t, parts, header, payload };
     } catch (e) {
       if (e instanceof UserError) return { error: e.message };

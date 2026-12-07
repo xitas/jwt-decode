@@ -11,7 +11,6 @@ const { build, openApp, enterCase } = require('./capture.js');
 
 const { cases } = build();
 const byName = (n) => cases.find((c) => c.name === n);
-const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 
 // This is page logic, the same in every browser, so one browser is enough.
 test.skip(({ browserName }) => browserName !== 'chromium', 'checked in Chromium only');
@@ -27,25 +26,6 @@ test('the three token parts are told apart by more than color', async ({ page })
     return named || words;
   });
   expect(labelled).toBe(true);
-});
-
-test('a signature whose length is 1 more than a multiple of 4 shows an error', async ({ page }) => {
-  test.fail(true, 'the page throws "not valid Base64URL" and keeps showing the previous status');
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  // No frozen clock here: Playwright's clock swallows errors thrown in timers.
-  await page.goto('/');
-  await page.waitForFunction(() => document.getElementById('verifyResult').dataset.state === 'ok');
-  await page.evaluate(() => { document.getElementById('status').dataset.state = 'capture-pending'; });
-  // Wait for either outcome of the update: an error, or a new status.
-  const done = Promise.race([
-    page.waitForEvent('pageerror'),
-    page.waitForFunction(() => document.getElementById('status').dataset.state !== 'capture-pending')
-  ]);
-  await page.locator('#token').fill(enc({ alg: 'HS256' }) + '.' + enc({ sub: 'x' }) + '.abcde');
-  await done;
-  expect(errors).toEqual([]);
-  expect(await page.locator('#status').getAttribute('data-state')).toBe('invalid');
 });
 
 test('clicking Copy twice still turns the button back to "Copy"', async ({ page, context }) => {

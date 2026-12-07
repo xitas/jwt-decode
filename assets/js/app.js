@@ -128,41 +128,53 @@
   let headerText = '';
   let payloadText = '';
 
+  /*
+   * Show the token in the box. Any unexpected failure while showing it resets
+   * the whole display to the error state, so the previous token's status and
+   * results can never stay on screen.
+   */
   function update() {
-    const d = Jwt.decode(el.token.value);
-
-    if (d.empty) {
-      cur = null;
-      el.parts.hidden = true;
-      renderWarnings([]);
-      setStatus('empty', 'Ready', 'Paste a token on the left to begin.');
-      placeholder(el.headerOut, 'The decoded header appears here.');
-      placeholder(el.payloadOut, 'The decoded payload appears here.');
-      placeholder(el.sigOut, 'The signature appears here.');
-      el.sigMeta.textContent = '';
-      el.claimsPane.hidden = true;
-      headerText = payloadText = '';
-      updateKeyUi();
-      verify();
-      return;
+    try {
+      const d = Jwt.decode(el.token.value);
+      if (d.empty) showEmpty();
+      else if (d.error) showError(d.error);
+      else showToken(d);
+    } catch (e) {
+      showError('This token could not be read.');
     }
+  }
 
-    if (d.error) {
-      cur = null;
-      el.parts.hidden = true;
-      renderWarnings([]);
-      setStatus('invalid', 'Invalid', d.error);
-      placeholder(el.headerOut, 'Fix the token to see the header.');
-      placeholder(el.payloadOut, 'Fix the token to see the payload.');
-      placeholder(el.sigOut, '');
-      el.sigMeta.textContent = '';
-      el.claimsPane.hidden = true;
-      headerText = payloadText = '';
-      updateKeyUi();
-      verify();
-      return;
-    }
+  function showEmpty() {
+    cur = null;
+    el.parts.hidden = true;
+    renderWarnings([]);
+    setStatus('empty', 'Ready', 'Paste a token on the left to begin.');
+    placeholder(el.headerOut, 'The decoded header appears here.');
+    placeholder(el.payloadOut, 'The decoded payload appears here.');
+    placeholder(el.sigOut, 'The signature appears here.');
+    el.sigMeta.textContent = '';
+    el.claimsPane.hidden = true;
+    headerText = payloadText = '';
+    updateKeyUi();
+    verify();
+  }
 
+  function showError(message) {
+    cur = null;
+    el.parts.hidden = true;
+    renderWarnings([]);
+    setStatus('invalid', 'Invalid', message);
+    placeholder(el.headerOut, 'Fix the token to see the header.');
+    placeholder(el.payloadOut, 'Fix the token to see the payload.');
+    placeholder(el.sigOut, '');
+    el.sigMeta.textContent = '';
+    el.claimsPane.hidden = true;
+    headerText = payloadText = '';
+    updateKeyUi();
+    verify();
+  }
+
+  function showToken(d) {
     cur = d;
     headerText = JSON.stringify(d.header, null, 2);
     payloadText = JSON.stringify(d.payload, null, 2);

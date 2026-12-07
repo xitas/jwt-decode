@@ -80,6 +80,11 @@ test('bad signature characters, while an empty signature is allowed', () => {
   assert.deepStrictEqual(d.parts, [H, P, '']);
 });
 
+test('a signature of length 4n+1 is rejected, other lengths are not', () => {
+  for (const sig of ['a', 'abcde', 'abcdefghi']) assert.strictEqual(error(H + '.' + P + '.' + sig), 'The signature is not valid Base64URL text.', sig);
+  for (const sig of ['ab', 'abc', 'abcd', 'abcdef']) assert.strictEqual(error(H + '.' + P + '.' + sig), undefined, sig);
+});
+
 test('a Bearer prefix is removed in any case, with any whitespace after it', () => {
   const clean = byName('hs256 valid').token;
   for (const prefix of ['Bearer ', 'bearer ', 'BEARER\t', 'Bearer   ', '  Bearer \n', 'bEaReR\r\n']) {
@@ -87,7 +92,7 @@ test('a Bearer prefix is removed in any case, with any whitespace after it', () 
   }
   assert.strictEqual(Jwt.decode(byName('bearer prefix').token).token, clean);
   // Only a leading prefix is removed: anywhere else the word is token text.
-  assert.strictEqual(Jwt.decode(clean + ' Bearer').parts[2], clean.split('.')[2] + 'Bearer');
+  assert.strictEqual(Jwt.decode(clean + ' Bearer x').parts[2], clean.split('.')[2] + 'Bearerx');
   assert.match(error('Token ' + clean), /^The header /);
 });
 
