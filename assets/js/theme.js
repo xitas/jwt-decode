@@ -2,15 +2,17 @@
  * The System / Light / Dark switch. Page UI, like app.js.
  * Global: Theme.
  *
- * The choice is kept in localStorage under "theme" ("light" or "dark";
- * nothing for System). It is the only thing the page ever stores: never
- * tokens, keys or anything decoded. The inline script in index.html applies
- * the stored choice before the page is drawn; this file keeps it up to date.
+ * The choice is kept in localStorage under "jwt-decode.theme" ("system",
+ * "light" or "dark"). All apps on xitas.github.io share one localStorage, so
+ * every key starts with "jwt-decode.". It is the only thing the page ever
+ * stores: never tokens, keys or anything decoded. The inline script in
+ * index.html applies the stored choice before the page is drawn; this file
+ * keeps it up to date.
  */
 var Theme = (function () {
   'use strict';
 
-  const KEY = 'theme';
+  const KEY = 'jwt-decode.theme';
   const CHOICES = ['system', 'light', 'dark'];
   const media = window.matchMedia('(prefers-color-scheme: dark)');
   const buttons = Array.from(document.querySelectorAll('[data-theme-choice]'));
@@ -43,9 +45,10 @@ var Theme = (function () {
 
   function set(choice) {
     if (!CHOICES.includes(choice)) return;
+    // System is stored too, rather than removing the key, so the one-time
+    // move from the old "theme" key in index.html never runs again.
     try {
-      if (choice === 'system') localStorage.removeItem(KEY);
-      else localStorage.setItem(KEY, choice);
+      localStorage.setItem(KEY, choice);
     } catch (e) { /* storage blocked: the choice lasts until the page closes */ }
     apply(choice);
   }

@@ -40,7 +40,7 @@ test('System follows live changes; Light and Dark are remembered and applied bef
   await page.keyboard.press('Enter');
   expect(await theme(page)).toBe('light');
   expect(await pressed(page)).toBe('light');
-  expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({ theme: 'light' });
+  expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({ 'jwt-decode.theme': 'light' });
   await page.reload();
   expect(await page.evaluate(() => window.themeAtFirstBody)).toBe('light');
   expect(await pressed(page)).toBe('light');
@@ -49,13 +49,13 @@ test('System follows live changes; Light and Dark are remembered and applied bef
   expect(meta2).toBe(bg2);
   expect(meta2).not.toBe(meta);
 
-  // Dark, then System again, which forgets the choice and follows the system.
+  // Dark, then System again, which follows the system (and is stored as "system").
   await page.locator('[data-theme-choice="dark"]').click();
   await page.emulateMedia({ colorScheme: 'light' });
   expect(await theme(page)).toBe('dark');
   await page.locator('[data-theme-choice="system"]').click();
   expect(await theme(page)).toBe('light');
-  expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({});
+  expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({ 'jwt-decode.theme': 'system' });
 
   // The switch has a name and each button says what it does.
   await expect(page.locator('.theme-switch')).toHaveAttribute('aria-label', 'Color theme');
@@ -69,5 +69,27 @@ test('tokens and keys are never stored', async ({ page }) => {
   await enterCase(page, c);
   await page.locator('#copyPayload').click();
   const stored = await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage }, cookie: document.cookie }));
-  expect(stored).toEqual({ local: { theme: 'dark' }, session: {}, cookie: '' });
+  expect(stored).toEqual({ local: { 'jwt-decode.theme': 'dark' }, session: {}, cookie: '' });
+});
+
+test('a choice under the old shared "theme" key is carried over once and never removed', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  // Pretend this is a first visit by someone who chose Dark before the key was renamed.
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem('theme', 'dark'); });
+  await page.reload();
+  expect(await theme(page)).toBe('dark');
+  expect(await pressed(page)).toBe('dark');
+  expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({ theme: 'dark', 'jwt-decode.theme': 'dark' });
+
+  // Choosing System sticks, even though the old key (perhaps another app's) still says dark.
+  await page.locator('[data-theme-choice="system"]').click();
+  await page.reload();
+  expect(await theme(page)).toBe('light');
+  expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({ theme: 'dark', 'jwt-decode.theme': 'system' });
+
+  // Another app's value that is not a theme choice is left alone and not carried over.
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem('theme', 'solarized'); });
+  await page.reload();
+  expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({ theme: 'solarized', 'jwt-decode.theme': 'system' });
 });

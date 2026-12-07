@@ -61,13 +61,19 @@ test('pure scripts do not touch the DOM or storage', () => {
   }
 });
 
-test('only the theme choice is ever stored, under the key "theme"', () => {
+test('only the theme choice is ever stored, under a key starting with "jwt-decode."', () => {
   const sources = ORDER.map(([f]) => [f, fs.readFileSync(path.join(JS, f), 'utf8')]).concat([['index.html', HTML]]);
   for (const [file, src] of sources) {
     assert.doesNotMatch(src, /sessionStorage|indexedDB|document\.cookie|caches\./, file);
     const uses = src.match(/localStorage\.\w+\([^)]*\)/g) || [];
     if (file !== 'theme.js' && file !== 'index.html') assert.deepStrictEqual(uses, [], file);
-    for (const u of uses) assert.match(u, /^localStorage\.(getItem|setItem|removeItem)\(KEY|^localStorage\.getItem\('theme'\)/, file + ': ' + u);
+    // Every key literal used for storage starts with "jwt-decode.".
+    for (const k of src.match(/\bKEY = '[^']*'/g) || []) assert.match(k, /^KEY = 'jwt-decode\./, file);
+    for (const u of uses) {
+      // The old shared key "theme" may only be read, once, to carry a choice over; never written or removed.
+      const legacyRead = file === 'index.html' && u === "localStorage.getItem('theme')";
+      assert.ok(legacyRead || /^localStorage\.(getItem|setItem)\(KEY\b/.test(u), file + ': ' + u);
+    }
   }
 });
 
@@ -76,7 +82,8 @@ test('the theme is set by an inline script before the stylesheet loads', () => {
   const script = head.indexOf('<script>');
   assert.ok(script > 0 && script < head.indexOf('<link rel="stylesheet"'));
   assert.match(head.slice(script), /setAttribute\('data-theme', t\)/);
-  assert.match(fs.readFileSync(path.join(JS, 'theme.js'), 'utf8'), /const KEY = 'theme';/);
+  assert.match(head.slice(script), /var KEY = 'jwt-decode\.theme';/);
+  assert.match(fs.readFileSync(path.join(JS, 'theme.js'), 'utf8'), /const KEY = 'jwt-decode\.theme';/);
 });
 
 test('only verify.js uses Web Crypto, and nothing uses alert, confirm or prompt', () => {

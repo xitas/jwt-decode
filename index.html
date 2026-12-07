@@ -9,12 +9,23 @@
   <script>
     /*
      * Set the theme before anything is drawn, so the page never flashes the
-     * wrong one. The theme choice is the only thing the page stores.
+     * wrong one. The theme choice is the only thing the page stores, under
+     * "jwt-decode.theme": all apps on xitas.github.io share one localStorage.
      * assets/js/theme.js runs the switch and keeps this in step.
      */
     (function () {
+      var KEY = 'jwt-decode.theme';
       var t = null;
-      try { t = localStorage.getItem('theme'); } catch (e) { /* storage blocked: follow the system */ }
+      try {
+        t = localStorage.getItem(KEY);
+        if (t === null) {
+          // Once only: carry over a choice saved under the old shared key
+          // "theme". The old key is never removed: another app may use it.
+          var old = localStorage.getItem('theme');
+          t = old === 'light' || old === 'dark' ? old : 'system';
+          localStorage.setItem(KEY, t);
+        }
+      } catch (e) { /* storage blocked: follow the system */ }
       if (t !== 'light' && t !== 'dark') t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       document.documentElement.setAttribute('data-theme', t);
     })();
