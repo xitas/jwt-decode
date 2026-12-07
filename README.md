@@ -70,6 +70,20 @@ Then visit `http://localhost:8000`.
 
 The sample token is created in your browser and signed with the secret `demo-secret`, so you can try the signature check right away.
 
+## Running tests
+
+The page itself needs nothing installed. The tests need Node 22 or later:
+
+```bash
+npm install
+npx playwright install chromium firefox   # once, for the browser tests
+npm test                                  # unit tests, a few seconds
+npm run test:slow                         # fuzzing and every key type against every algorithm
+npm run test:browser                      # Chromium and Firefox, over http and file://
+```
+
+Known bugs are recorded as tests that are expected to fail: `todo` tests in `tests/unit/known-bugs.test.js` and `test.fail()` in `tests/browser/known-bugs.spec.js`. They are reported but do not fail the run. GitHub Actions runs every suite on each push and pull request (`.github/workflows/test.yml`). See [docs/testing.md](docs/testing.md) for the fixtures, the recorded baseline and how to compare two versions of the page.
+
 ## How it works
 
 - A JWT has three Base64URL parts separated by dots: `header.payload.signature`. The page decodes the first two and parses them as JSON.
