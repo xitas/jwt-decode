@@ -13,8 +13,9 @@ var Claims = (function () {
     ['exp', 'Expires'], ['nbf', 'Not valid before'], ['iat', 'Issued at'], ['jti', 'Token ID']
   ];
 
-  function relative(ms) {
-    const diff = ms - Date.now();
+  /* now (milliseconds) defaults to the current time; tests pass a fixed clock. */
+  function relative(ms, now = Date.now()) {
+    const diff = ms - now;
     const abs = Math.abs(diff) / 1000;
     if (abs < 1) return 'just now';
     let n; let u;
@@ -28,18 +29,17 @@ var Claims = (function () {
     return diff >= 0 ? 'in ' + text : text + ' ago';
   }
 
-  function timeInfo(seconds) {
+  function timeInfo(seconds, now = Date.now()) {
     const d = new Date(seconds * 1000);
     if (isNaN(d.getTime())) return null;
     return {
       local: d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' }),
       utc: d.toISOString().replace('.000Z', 'Z'),
-      rel: relative(seconds * 1000)
+      rel: relative(seconds * 1000, now)
     };
   }
 
-  function timeStatus(payload) {
-    const now = Date.now();
+  function timeStatus(payload, now = Date.now()) {
     if (isNum(payload.exp) && now >= payload.exp * 1000) return 'expired';
     if (isNum(payload.nbf) && now < payload.nbf * 1000) return 'notyet';
     return 'active';
