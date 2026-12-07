@@ -151,6 +151,22 @@ test('verify box: secrets, Base64URL secrets and every kind of public key (Web C
   // Emptying the key goes back to the prompt.
   await key.fill('');
   await expect(result).toHaveText('Enter a key to check the signature.');
+
+  // No key box where a key cannot help: alg none, EdDSA and a missing alg.
+  for (const [name, text] of [
+    ['alg none', 'This token has no signature.'],
+    ['unsupported alg', "Signature checks aren't available for this algorithm here."],
+    ['no alg in header', "Signature checks aren't available for this algorithm here."]
+  ]) {
+    await token.fill(byName(name).token);
+    await expect(result, name).toHaveText(text);
+    await expect(key, name).toBeHidden();
+    await expect(page.locator('#keyLabel'), name).toBeHidden();
+    await expect(page.locator('#b64row'), name).toBeHidden();
+  }
+  await token.fill(byName('hs256 valid').token);
+  await expect(key).toBeVisible();
+  await expect(page.locator('#keyLabel')).toHaveText('Secret');
 });
 
 test('errors and warnings are shown, and cleared by a good token', async ({ page }) => {

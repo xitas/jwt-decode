@@ -27,14 +27,6 @@ test('the three token parts are told apart by more than color', async ({ page })
   expect(labelled).toBe(true);
 });
 
-test('an algorithm that cannot be verified is not described as a secret', async ({ page }) => {
-  test.fail(true, 'for EdDSA, none and other unsupported algorithms the box says "Secret"');
-  await openApp(page, '/');
-  await enterCase(page, byName('unsupported alg'));
-  expect(await page.locator('#keyLabel').textContent()).not.toBe('Secret');
-  expect(await page.locator('#keyHint').textContent()).not.toContain('The secret is used exactly as typed');
-});
-
 test('the status does not say the signature is unchecked after it was verified', async ({ page }) => {
   test.fail(true, 'the status always ends "The signature is not checked unless you enter a key."');
   await openApp(page, '/');

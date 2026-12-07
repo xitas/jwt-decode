@@ -71,6 +71,13 @@ test('the messages match what the page showed', () => {
   }
 });
 
+test('kind: what the verify box asks for', () => {
+  for (const a of ['HS256', 'HS384', 'HS512']) assert.strictEqual(Keys.kind(a), 'secret', a);
+  for (const a of ['RS256', 'PS384', 'ES512']) assert.strictEqual(Keys.kind(a), 'public', a);
+  for (const a of ['none', 'None', 'NONE']) assert.strictEqual(Keys.kind(a), 'none', a);
+  for (const a of ['EdDSA', 'ES256K', 'HS1024', 'hs256', '', ' none', undefined, null, 256, ['HS256']]) assert.strictEqual(Keys.kind(a), 'unsupported', String(a));
+});
+
 test('supported algorithms and curves', () => {
   for (const kind of ['HS', 'RS', 'PS', 'ES']) {
     for (const bits of ['256', '384', '512']) assert.deepStrictEqual(Keys.ALG.exec(kind + bits).slice(1), [kind, bits]);

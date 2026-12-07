@@ -12,6 +12,7 @@ const { jwt } = require('../fixtures/cases.js');
 const B64 = load('base64url.js');
 const Jwt = load('jwt.js');
 const Verify = load('verify.js');
+const Keys = load('keys.js');
 
 const OK = 'Signature verified. The token was signed with this key and has not been changed.';
 const BAD = 'Invalid signature. The key does not match, or the token was changed.';
@@ -65,6 +66,8 @@ test('every fixture with a key gives the result the page showed', async () => {
   for (const c of fixtures.cases) {
     const d = Jwt.decode(c.token);
     if (!d.header || !(c.key || '').trim()) continue;
+    // For alg none and unsupported algorithms the page explains instead of checking.
+    if (!['secret', 'public'].includes(Keys.kind(d.header.alg))) continue;
     assert.strictEqual(await result(d, c.key, !!c.b64), baseline[c.name].verify.text, c.name);
   }
 });

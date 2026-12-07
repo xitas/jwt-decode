@@ -205,14 +205,24 @@
   }, 30000);
 
   /* ---------- Signature check ---------- */
+  /* Messages shown instead of a key box, for tokens whose signature cannot be checked here. */
+  const NO_KEY = {
+    none: 'This token has no signature.',
+    unsupported: "Signature checks aren't available for this algorithm here."
+  };
+
+  /* With no token yet the box asks for a secret, the most common case. */
+  const keyKind = () => (cur ? Keys.kind(cur.header.alg) : 'secret');
+
   function updateKeyUi() {
     const alg = cur && typeof cur.header.alg === 'string' ? cur.header.alg : '';
-    const m = Keys.ALG.exec(alg);
     el.verifyAlg.textContent = alg ? 'alg: ' + alg : '';
-    const isHmac = !m || m[1] === 'HS';
+    const kind = keyKind();
+    const isHmac = kind === 'secret';
+    el.keyLabel.hidden = el.key.hidden = el.keyHint.hidden = kind in NO_KEY;
     el.keyLabel.textContent = isHmac ? 'Secret' : 'Public key (PEM)';
     el.key.placeholder = isHmac ? 'Enter the secret used to sign the token' : '-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----';
-    el.b64row.hidden = !(m && m[1] === 'HS');
+    el.b64row.hidden = !(cur && isHmac);
     el.keyHint.textContent = isHmac
       ? 'The secret is used exactly as typed, including spaces.'
       : 'Paste the public key, never the private key. Use the "BEGIN PUBLIC KEY" format.';
@@ -228,6 +238,7 @@
   async function verify() {
     const run = ++verifyRun;
     if (!cur) { setVerify('idle', 'Decode a token first, then enter a key to check the signature.'); return; }
+    if (keyKind() in NO_KEY) { setVerify('info', NO_KEY[keyKind()]); return; }
     if (!el.key.value.trim()) { setVerify('idle', 'Enter a key to check the signature.'); return; }
     try {
       const ok = await Verify.checkSignature(cur, el.key.value, el.b64.checked);

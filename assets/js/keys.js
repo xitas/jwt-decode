@@ -12,6 +12,19 @@ var Keys = (function (B64) {
   const CURVES = { 256: 'P-256', 384: 'P-384', 512: 'P-521' };
 
   /*
+   * What the verify box should ask for, given the header's alg:
+   * "secret" (HS), "public" (RS, PS, ES), "none" (alg none: there is no
+   * signature) or "unsupported" (EdDSA, a missing alg and anything else).
+   */
+  function kind(alg) {
+    if (typeof alg !== 'string') return 'unsupported';
+    if (alg.toLowerCase() === 'none') return 'none';
+    const m = ALG.exec(alg);
+    if (!m) return 'unsupported';
+    return m[1] === 'HS' ? 'secret' : 'public';
+  }
+
+  /*
    * Returns the DER bytes of a "BEGIN PUBLIC KEY" (SPKI) PEM. Private keys,
    * certificates and PKCS#1 keys are rejected with a message saying what to
    * paste instead.
@@ -32,7 +45,7 @@ var Keys = (function (B64) {
     }
   }
 
-  return { ALG, CURVES, pemToDer };
+  return { ALG, CURVES, kind, pemToDer };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'));
 
 if (typeof module !== 'undefined' && module.exports) module.exports = Keys;
