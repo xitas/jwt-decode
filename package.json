@@ -1,0 +1,15 @@
+{
+  "name": "jwt-decode",
+  "private": true,
+  "description": "JWT decoder and verifier that runs in the browser. Dev dependencies are for tests only.",
+  "license": "SEE LICENSE IN LICENSE",
+  "scripts": {
+    "test": "node --test \"tests/unit/**/*.test.js\"",
+    "test:slow": "node --test \"tests/slow/**/*.test.js\"",
+    "test:browser": "playwright test",
+    "serve": "node tools/serve.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
+  }
+}
