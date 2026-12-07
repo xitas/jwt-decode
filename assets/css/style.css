@@ -56,12 +56,12 @@
 }
 
 /* Icons for messages: told apart by symbol and wording, not by color. Screen readers skip them. */
-.status[data-state="warn"] .pill::before, .status[data-state="invalid"] .pill::before,
+.status[data-state="warn"] .pill::before, .status[data-state="invalid"] .pill::before, .status[data-state="bad"] .pill::before,
 .vresult[data-state="bad"]::before, .vresult[data-state="info"]::before, .warnings li::before, .claims .tag::before {
   content: "\26A0\FE0E" / "";
   margin-right: 0.4em;
 }
-.vresult[data-state="ok"]::before {
+.vresult[data-state="ok"]::before, .status[data-state="verified"] .pill::before {
   content: "\2713" / "";
   margin-right: 0.4em;
   font-weight: 700;
@@ -104,9 +104,10 @@ body {
   padding: 2px 8px; border-radius: 99px; background: var(--surface-2); color: var(--muted);
 }
 .status .msg { min-width: 0; overflow-wrap: anywhere; }
-.status[data-state="ok"] .pill { background: var(--solid); color: var(--solid-fg); }
-.status[data-state="warn"], .status[data-state="invalid"] { border-color: var(--line-strong); background: var(--surface-2); }
-.status[data-state="warn"] .pill, .status[data-state="invalid"] .pill { background: var(--solid); color: var(--solid-fg); }
+.status[data-state="ok"] .pill, .status[data-state="verified"] .pill { background: var(--solid); color: var(--solid-fg); }
+.status[data-state="verified"] { border-color: var(--line-strong); }
+.status[data-state="warn"], .status[data-state="invalid"], .status[data-state="bad"] { border-color: var(--line-strong); background: var(--surface-2); }
+.status[data-state="warn"] .pill, .status[data-state="invalid"] .pill, .status[data-state="bad"] .pill { background: var(--solid); color: var(--solid-fg); }
 
 .warnings {
   list-style: none; margin: 0; padding: 10px 14px;

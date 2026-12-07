@@ -6,10 +6,7 @@
 'use strict';
 
 const { test, expect } = require('@playwright/test');
-const { build, openApp, enterCase } = require('./capture.js');
-
-const { cases } = build();
-const byName = (n) => cases.find((c) => c.name === n);
+const { openApp } = require('./capture.js');
 
 // This is page logic, the same in every browser, so one browser is enough.
 test.skip(({ browserName }) => browserName !== 'chromium', 'checked in Chromium only');
@@ -25,12 +22,4 @@ test('the three token parts are told apart by more than color', async ({ page })
     return named || words;
   });
   expect(labelled).toBe(true);
-});
-
-test('the status does not say the signature is unchecked after it was verified', async ({ page }) => {
-  test.fail(true, 'the status always ends "The signature is not checked unless you enter a key."');
-  await openApp(page, '/');
-  await enterCase(page, byName('hs256 valid'));
-  expect(await page.locator('#verifyResult').getAttribute('data-state')).toBe('ok');
-  expect(await page.locator('#status .msg').textContent()).not.toContain('not checked unless you enter a key');
 });

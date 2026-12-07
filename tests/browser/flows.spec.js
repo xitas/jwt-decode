@@ -124,7 +124,19 @@ test('verify box: secrets, Base64URL secrets and every kind of public key (Web C
   }
 
   await check('hs256 valid', undefined, 'ok');
+  // The status line says what the check found.
+  await expect(page.locator('#status')).toHaveAttribute('data-state', 'verified');
+  await expect(page.locator('#status .pill')).toHaveText('Verified');
+  await expect(page.locator('#status .msg')).toHaveText('The token is well formed and expires in 2 hours 30 minutes. The signature is verified with this key.');
   await check('hs256 valid', 'wrong', 'bad');
+  await expect(page.locator('#status')).toHaveAttribute('data-state', 'bad');
+  await expect(page.locator('#status .pill')).toHaveText('Signature invalid');
+  await expect(page.locator('#status .msg')).toContainText('The signature does not match this key.');
+  await check('expired', undefined, 'ok');
+  await expect(page.locator('#status .pill')).toHaveText('Expired');
+  await expect(page.locator('#status .msg')).toContainText('The signature is verified with this key.');
+  await key.fill('');
+  await expect(page.locator('#status .msg')).toContainText('The signature is not checked unless you enter a key.');
   await expect(page.locator('#keyLabel')).toHaveText('Secret');
 
   // The Base64URL box re-checks as soon as it is ticked or unticked.
@@ -205,6 +217,7 @@ test('errors and warnings are shown, and cleared by a good token', async ({ page
   await expect(page.locator('#status .pill')).toHaveText('Not active yet');
   await expect(page.locator('#claims .tag.wait')).toHaveText('Not active yet');
 
+  await page.locator('#key').fill('');
   await token.fill(byName('hs256 valid').token);
   await expect(page.locator('#status')).toHaveAttribute('data-state', 'ok');
   await expect(page.locator('#warnings')).toBeHidden();

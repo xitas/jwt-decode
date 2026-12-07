@@ -107,24 +107,41 @@
     el.warnings.hidden = list.length === 0;
   }
 
+  /* What the status says about the signature, by the result of the last check (see verify). */
+  const SIG_TEXT = {
+    unchecked: 'The signature is not checked unless you enter a key.',
+    ok: 'The signature is verified with this key.',
+    bad: 'The signature does not match this key.',
+    failed: 'The signature could not be checked with this key.',
+    none: 'This token has no signature.',
+    unsupported: "Its signature can't be checked here."
+  };
+
+  /*
+   * The time state comes first (expired and not yet active keep their warning
+   * pill); otherwise the pill says whether the signature was verified.
+   */
   function renderStatus(d) {
     const st = timeStatus(d.payload);
     const p = d.payload;
+    const sig = SIG_TEXT[sigState];
     if (st === 'expired') {
       const info = timeInfo(p.exp);
-      setStatus('warn', 'Expired', 'This token expired ' + (info ? info.rel + ' (' + info.local + ')' : '') + '. The signature is not checked unless you enter a key.');
+      setStatus('warn', 'Expired', 'This token expired ' + (info ? info.rel + ' (' + info.local + ')' : '') + '. ' + sig);
     } else if (st === 'notyet') {
       const info = timeInfo(p.nbf);
-      setStatus('warn', 'Not active yet', 'This token becomes valid ' + (info ? info.rel + ' (' + info.local + ')' : '') + '.');
-    } else if (isNum(p.exp) && timeInfo(p.exp)) {
-      setStatus('ok', 'Decoded', 'The token is well formed and expires ' + timeInfo(p.exp).rel + '. The signature is not checked unless you enter a key.');
+      setStatus('warn', 'Not active yet', 'This token becomes valid ' + (info ? info.rel + ' (' + info.local + ')' : '') + '. ' + sig);
     } else {
-      setStatus('ok', 'Decoded', 'The token is well formed. The signature is not checked unless you enter a key.');
+      const base = isNum(p.exp) && timeInfo(p.exp) ? 'The token is well formed and expires ' + timeInfo(p.exp).rel + '.' : 'The token is well formed.';
+      if (sigState === 'ok') setStatus('verified', 'Verified', base + ' ' + sig);
+      else if (sigState === 'bad') setStatus('bad', 'Signature invalid', base + ' ' + sig);
+      else setStatus('ok', 'Decoded', base + ' ' + sig);
     }
   }
 
   /* ---------- State ---------- */
   let cur = null;      // last successfully decoded token
+  let sigState = 'unchecked'; // result of the last signature check, a key of SIG_TEXT
   let headerText = '';
   let payloadText = '';
 
@@ -192,6 +209,7 @@
     renderParts(d.parts);
     renderClaims(d.payload);
     renderWarnings(Checks.warnings(d));
+    sigState = 'unchecked'; // until verify() below has checked this token
     renderStatus(d);
     updateKeyUi();
     verify();
@@ -235,18 +253,26 @@
 
   /* Only the latest check may show its result, in case an older one finishes later. */
   let verifyRun = 0;
+  /* Show a check's result in the verify box and in the status line. */
+  function showVerify(state, text, sig) {
+    setVerify(state, text);
+    sigState = sig;
+    if (cur) renderStatus(cur);
+  }
+
   async function verify() {
     const run = ++verifyRun;
-    if (!cur) { setVerify('idle', 'Decode a token first, then enter a key to check the signature.'); return; }
-    if (keyKind() in NO_KEY) { setVerify('info', NO_KEY[keyKind()]); return; }
-    if (!el.key.value.trim()) { setVerify('idle', 'Enter a key to check the signature.'); return; }
+    if (!cur) { showVerify('idle', 'Decode a token first, then enter a key to check the signature.', 'unchecked'); return; }
+    if (keyKind() in NO_KEY) { showVerify('info', NO_KEY[keyKind()], keyKind()); return; }
+    if (!el.key.value.trim()) { showVerify('idle', 'Enter a key to check the signature.', 'unchecked'); return; }
     try {
       const ok = await Verify.checkSignature(cur, el.key.value, el.b64.checked);
       if (run !== verifyRun) return;
-      setVerify(ok ? 'ok' : 'bad', ok ? 'Signature verified. The token was signed with this key and has not been changed.' : 'Invalid signature. The key does not match, or the token was changed.');
+      if (ok) showVerify('ok', 'Signature verified. The token was signed with this key and has not been changed.', 'ok');
+      else showVerify('bad', 'Invalid signature. The key does not match, or the token was changed.', 'bad');
     } catch (e) {
       if (run !== verifyRun) return;
-      setVerify('info', e instanceof UserError ? e.message : 'The signature could not be checked.');
+      showVerify('info', e instanceof UserError ? e.message : 'The signature could not be checked.', 'failed');
     }
   }
 
