@@ -272,6 +272,25 @@ test('an error never leaves the previous token on screen', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('a token with two alg values is never verified, even with the right secret', async ({ page }) => {
+  await openApp(page, '/');
+  const crypto = require('crypto');
+  const enc = (s) => Buffer.from(s).toString('base64url');
+  const input = enc('{"alg":"HS256","alg":"HS256"}') + '.' + enc('{"sub":"x"}');
+  const token = input + '.' + crypto.createHmac('sha256', 'demo-secret').update(input).digest('base64url');
+  const refusal = "This token has two alg values, so it can't be verified safely. Different libraries would read different ones.";
+
+  await page.locator('#token').fill(token); // the sample's secret, demo-secret, is still in the key box
+  await expect(page.locator('#verifyResult')).toHaveText(refusal);
+  await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'info');
+  await expect(page.locator('#status .msg')).toContainText("Its signature can't be verified safely.");
+  await expect(page.locator('#status')).not.toHaveAttribute('data-state', 'verified');
+
+  // Also when the last alg is "none", which would otherwise just say there is no signature.
+  await page.locator('#token').fill(byName('duplicate keys').token);
+  await expect(page.locator('#verifyResult')).toHaveText(refusal);
+});
+
 test('fits a 390 px phone screen without sideways scrolling', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openApp(page, '/');

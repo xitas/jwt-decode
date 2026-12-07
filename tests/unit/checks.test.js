@@ -86,6 +86,25 @@ test('duplicate keys in the header or payload are named', () => {
   assert.deepStrictEqual(warn('{"alg":"HS256"}', '{"exp":1780000000}'), []);
 });
 
+test('verifyRefusal: a repeated alg, kid, crit or b64 in the header refuses verification', () => {
+  const enc = (s) => Buffer.from(s).toString('base64url');
+  const refusal = (h, p = '{}') => Checks.verifyRefusal(Jwt.decode(enc(h) + '.' + enc(p) + '.'));
+  assert.strictEqual(refusal('{"alg":"HS256","alg":"none"}'),
+    "This token has two alg values, so it can't be verified safely. Different libraries would read different ones.");
+  assert.strictEqual(refusal('{"alg":"HS256","alg":"HS256"}'), "This token has two alg values, so it can't be verified safely. Different libraries would read different ones.");
+  assert.match(refusal('{"alg":"HS256","kid":"a","kid":"b","kid":"c"}'), /^This token has three kid values/);
+  assert.match(refusal('{"alg":"HS256","crit":["x"],"crit":[]}'), /^This token has two crit values/);
+  assert.match(refusal('{"alg":"HS256","b64":true,"b64":false}'), /^This token has two b64 values/);
+  // Not refused: other repeated header fields, repeats inside nested objects, or in the payload.
+  assert.strictEqual(refusal('{"alg":"HS256","typ":"JWT","typ":"JWT"}'), null);
+  assert.strictEqual(refusal('{"alg":"HS256","x":{"alg":1,"alg":2}}'), null);
+  assert.strictEqual(refusal('{"alg":"HS256"}', '{"alg":1,"alg":2}'), null);
+  // Field names are case-sensitive in JWTs: "ALG" and "alg" are different fields.
+  assert.strictEqual(refusal('{"alg":"HS256","ALG":"none"}'), null);
+  assert.strictEqual(Checks.verifyRefusal({ header: { alg: 'HS256' }, payload: {} }), null);
+  assert.deepStrictEqual(Checks.CRITICAL_FIELDS, ['alg', 'kid', 'crit', 'b64']);
+});
+
 test('several warnings come in a fixed order', () => {
   assert.deepStrictEqual(w({ alg: 'none' }, { nbf: 'soon', iat: 1780000000000 }), [NONE, NO_EXP, notNumber('nbf', 'string'), millis('iat')]);
   assert.deepStrictEqual(w({}, { exp: 2e12, nbf: 2e12, iat: 2e12 }), [NO_ALG, millis('exp'), millis('nbf'), millis('iat')]);

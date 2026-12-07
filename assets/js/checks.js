@@ -17,6 +17,21 @@ var Checks = (function (Claims, JsonText) {
       'The ' + part + ' has ' + (COUNT[dup.count] || dup.count) + ' ' + dup.name + ' values. Different libraries may read different ones.');
   }
 
+  /* Header fields that decide how a signature is checked. */
+  const CRITICAL_FIELDS = ['alg', 'kid', 'crit', 'b64'];
+
+  /*
+   * Why a token must not be verified at all, or null. A header that repeats a
+   * field deciding how to verify it means different libraries would check it
+   * in different ways, so no answer here could be trusted.
+   */
+  function verifyRefusal(d) {
+    if (!d.json) return null;
+    const dup = JsonText.duplicates(JsonText.parse(d.json.header)).find((x) => CRITICAL_FIELDS.includes(x.name));
+    if (!dup) return null;
+    return 'This token has ' + (COUNT[dup.count] || dup.count) + ' ' + dup.name + " values, so it can't be verified safely. Different libraries would read different ones.";
+  }
+
   /* d is a decoded token from Jwt.decode. Returns a list of messages. */
   function warnings(d) {
     const out = d.json ? duplicateWarnings(d.json.header, 'header').concat(duplicateWarnings(d.json.payload, 'payload')) : [];
@@ -36,7 +51,7 @@ var Checks = (function (Claims, JsonText) {
     return out;
   }
 
-  return { warnings };
+  return { CRITICAL_FIELDS, verifyRefusal, warnings };
 })(typeof Claims !== 'undefined' ? Claims : require('./claims.js'),
   typeof JsonText !== 'undefined' ? JsonText : require('./json.js'));
 
