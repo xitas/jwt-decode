@@ -319,6 +319,8 @@
     if (!cur) { showVerify('idle', 'Decode a token first, then enter a key to check the signature.', 'unchecked'); return; }
     const refusal = Checks.verifyRefusal(cur);
     if (refusal) { showVerify('info', refusal, 'refused'); return; }
+    const unsupported = Checks.verifyUnsupported(cur);
+    if (unsupported) { showVerify('info', unsupported, 'unsupported'); return; }
     if (keyKind() in NO_KEY) { showVerify('info', NO_KEY[keyKind()], keyKind()); return; }
     if (!el.key.value.trim()) { showVerify('idle', 'Enter a key to check the signature.', 'unchecked'); return; }
     try {

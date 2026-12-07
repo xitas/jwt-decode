@@ -130,6 +130,7 @@ function build() {
     // The algorithm confusion attack: HS256 signed with the RSA public key as the secret.
     random('key confusion', jwt({ alg: 'HS256', typ: 'JWT' }, claims, pubPem(rsa)), pubPem(rsa)),
     { name: 'header key fields', token: jwt({ alg: 'HS256', typ: 'JWT', kid: '../../../../dev/null', jku: 'https://attacker.example/jwks.json', x5u: 'https://attacker.example/cert.pem', jwk: { kty: 'oct', k: 'AAAA' }, x5c: ['MIIBfake'] }, claims, HS_SECRET), key: HS_SECRET },
+    { name: 'crit and b64 false', token: jwt({ alg: 'HS256', b64: false, crit: ['b64', 'exp-ext'] }, claims, HS_SECRET), key: HS_SECRET },
     { name: 'unsupported alg', token: jwt({ alg: 'EdDSA' }, { sub: 'x', exp: NOW + 50 * DAY }, null) + 'c2ln', key: 'k' },
     { name: 'html in claims', token: jwt({ alg: 'HS256', typ: '<b>JWT</b>' }, { sub: '<img src=x onerror=alert(1)>', aud: '&amp; "quoted" \\ escaped', iss: 'a\u2028b', nested: { list: [1, -2.5e3, true, null, 'x'] }, exp: NOW + 10 }, HS_SECRET), key: HS_SECRET },
     { name: 'large numbers', token: rawToken('{"alg":"HS256"}', '{"sub":"x","id":12345678901234567890,"exp":99999999999999999999,"ratio":1.50,"big":2E+3,"tiny":-0.000001e-1}', HS_SECRET), key: HS_SECRET },

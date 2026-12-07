@@ -165,7 +165,34 @@ var Checks = (function (B64, Claims, JsonText, Keys) {
     return out;
   }
 
-  const ALL = [duplicates, algorithm, timeValues, secretStrength, keyConfusion, keyFields];
+  const B64_FALSE = "This token sets b64 to false, so its payload was signed without Base64URL encoding. This page can't verify such tokens.";
+
+  /* Why this page can't check the signature of an otherwise ordinary token, or null. */
+  function verifyUnsupported(d) {
+    return d.header.b64 === false ? B64_FALSE : null;
+  }
+
+  /*
+   * crit lists header fields a library must understand to accept the token.
+   * This page understands none of the extensions it might name, and b64: false
+   * changes what is signed.
+   */
+  function critical(d) {
+    const h = d.header;
+    const out = [];
+    if ('crit' in h) {
+      const list = h.crit;
+      if (!Array.isArray(list) || !list.length || !list.every((x) => typeof x === 'string')) {
+        out.push(finding('crit-invalid', 'medium', 'The crit field should be a list of header field names, so a correct library must reject this token.'));
+      } else {
+        out.push(finding('crit', 'medium', 'The header marks these fields as critical (crit): ' + list.map(quote).join(', ') + ". A correct library must reject a token with critical fields it doesn't understand."));
+      }
+    }
+    if (h.b64 === false) out.push(finding('b64-false', 'medium', B64_FALSE));
+    return out;
+  }
+
+  const ALL = [duplicates, algorithm, timeValues, secretStrength, keyConfusion, keyFields, critical];
 
   /*
    * Every finding for a decoded token, most serious first; within a level, in
@@ -177,7 +204,7 @@ var Checks = (function (B64, Claims, JsonText, Keys) {
     return out.map((f, i) => [f, i]).sort((a, b) => LEVELS.indexOf(a[0].level) - LEVELS.indexOf(b[0].level) || a[1] - b[1]).map(([f]) => f);
   }
 
-  return { LEVELS, CRITICAL_FIELDS, SECRET_BYTES, EXAMPLE_SECRETS, verifyRefusal, duplicates, algorithm, timeValues, secretStrength, looksLikeKey, keyConfusion, keyFields, findings };
+  return { LEVELS, CRITICAL_FIELDS, SECRET_BYTES, EXAMPLE_SECRETS, verifyRefusal, duplicates, algorithm, timeValues, secretStrength, looksLikeKey, keyConfusion, keyFields, critical, verifyUnsupported, findings };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'),
   typeof Claims !== 'undefined' ? Claims : require('./claims.js'),
   typeof JsonText !== 'undefined' ? JsonText : require('./json.js'),

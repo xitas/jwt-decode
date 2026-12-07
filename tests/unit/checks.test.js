@@ -238,6 +238,27 @@ test('keyFields: kid is explained, and flagged when it holds attack characters',
   assert.deepStrictEqual(Checks.keyFields({ header: { alg: 'HS256' }, payload: { kid: '../x', jku: 'x' } }), [], 'only the header counts');
 });
 
+test('critical: crit values are listed, and must be understood or the token rejected', () => {
+  const crit = (h) => Checks.critical({ header: { alg: 'HS256', ...h }, payload: OK });
+  const f = crit({ crit: ['exp-ext', 'http://example.com/x'] });
+  assert.deepStrictEqual(f.map((x) => [x.id, x.level]), [['crit', 'medium']]);
+  assert.strictEqual(f[0].text, 'The header marks these fields as critical (crit): "exp-ext", "http://example.com/x". A correct library must reject a token with critical fields it doesn\'t understand.');
+  for (const bad of [[], 'exp-ext', ['a', 1], null, {}]) assert.deepStrictEqual(crit({ crit: bad }).map((x) => x.id), ['crit-invalid'], JSON.stringify(bad));
+  assert.deepStrictEqual(crit({}), []);
+  assert.deepStrictEqual(crit({ CRIT: ['x'] }), [], 'field names are case-sensitive');
+});
+
+test('critical: b64 false cannot be verified here; b64 true is ordinary', () => {
+  const f = Checks.critical({ header: { alg: 'HS256', b64: false, crit: ['b64'] }, payload: OK });
+  assert.deepStrictEqual(f.map((x) => [x.id, x.level]), [['crit', 'medium'], ['b64-false', 'medium']]);
+  assert.strictEqual(f[1].text, "This token sets b64 to false, so its payload was signed without Base64URL encoding. This page can't verify such tokens.");
+  assert.strictEqual(Checks.verifyUnsupported({ header: { b64: false } }), f[1].text);
+  for (const b64 of [true, 'false', 0, null, undefined]) {
+    assert.deepStrictEqual(Checks.critical({ header: { b64 }, payload: OK }), [], String(b64));
+    assert.strictEqual(Checks.verifyUnsupported({ header: { b64 } }), null, String(b64));
+  }
+});
+
 test('several warnings come in a fixed order', () => {
   assert.deepStrictEqual(w({ alg: 'none' }, { nbf: 'soon', iat: 1780000000000 }), [NONE, NO_EXP, notNumber('nbf', 'string'), millis('iat')]);
   assert.deepStrictEqual(w({}, { exp: 2e12, nbf: 2e12, iat: 2e12 }), [NO_ALG, millis('exp'), millis('nbf'), millis('iat')]);
