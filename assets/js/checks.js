@@ -139,7 +139,33 @@ var Checks = (function (B64, Claims, JsonText, Keys) {
     return [finding('key-confusion', 'high', 'The secret looks like a public key. With an HS algorithm, anyone who has that key can sign tokens a server will accept if it uses its public key as the secret (an algorithm confusion attack).', true)];
   }
 
-  const ALL = [duplicates, algorithm, timeValues, secretStrength, keyConfusion];
+  const quote = (v) => { const s = JSON.stringify(v); return s.length > 80 ? s.slice(0, 77) + '..."' : s; };
+
+  /* Characters used in path traversal and injection attacks: ../ or ..\, quotes, ;, |, backticks, $(, NUL, line breaks, SQL comments. */
+  const KID_ATTACK = /\.\.[/\\]|['"`;|]|\$\(|%00|[\u0000\r\n]|--/;
+
+  /*
+   * Header fields that say where the key comes from. None of them can be
+   * trusted on their own, because the token chose them. This page never
+   * fetches anything they point to.
+   */
+  function keyFields(d) {
+    const h = d.header;
+    const out = [];
+    const never = ' This page never fetches anything.';
+    if ('jku' in h) out.push(finding('header-jku', 'medium', 'The header gives a key set address (jku): ' + quote(h.jku) + '. The token chose this address itself, so a server must only use it if it is on its own allow list.' + never));
+    if ('x5u' in h) out.push(finding('header-x5u', 'medium', 'The header gives a certificate address (x5u): ' + quote(h.x5u) + '. The token chose this address itself, so a server must only use it if it is on its own allow list.' + never));
+    if ('jwk' in h) out.push(finding('header-jwk', 'medium', 'The header carries its own key (jwk). A key inside the token proves nothing on its own: anyone can sign a token and include their key.'));
+    if ('x5c' in h) out.push(finding('header-x5c', 'medium', 'The header carries its own certificate chain (x5c). It proves nothing unless the chain is checked against a certificate the server already trusts.'));
+    if ('kid' in h) {
+      if (typeof h.kid !== 'string') out.push(finding('kid-not-string', 'medium', 'The key name (kid) should be text, but it is ' + (h.kid === null ? 'null' : typeof h.kid) + '.'));
+      else if (KID_ATTACK.test(h.kid)) out.push(finding('kid-injection', 'high', "The key name (kid) contains characters used in path or injection attacks, such as ../, quotes or ;. A server that puts kid into a file path or database query could be tricked."));
+      else out.push(finding('header-kid', 'info', 'The header names its key: kid ' + quote(h.kid) + '. The server picks its own key by this name.' + never));
+    }
+    return out;
+  }
+
+  const ALL = [duplicates, algorithm, timeValues, secretStrength, keyConfusion, keyFields];
 
   /*
    * Every finding for a decoded token, most serious first; within a level, in
@@ -151,7 +177,7 @@ var Checks = (function (B64, Claims, JsonText, Keys) {
     return out.map((f, i) => [f, i]).sort((a, b) => LEVELS.indexOf(a[0].level) - LEVELS.indexOf(b[0].level) || a[1] - b[1]).map(([f]) => f);
   }
 
-  return { LEVELS, CRITICAL_FIELDS, SECRET_BYTES, EXAMPLE_SECRETS, verifyRefusal, duplicates, algorithm, timeValues, secretStrength, looksLikeKey, keyConfusion, findings };
+  return { LEVELS, CRITICAL_FIELDS, SECRET_BYTES, EXAMPLE_SECRETS, verifyRefusal, duplicates, algorithm, timeValues, secretStrength, looksLikeKey, keyConfusion, keyFields, findings };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'),
   typeof Claims !== 'undefined' ? Claims : require('./claims.js'),
   typeof JsonText !== 'undefined' ? JsonText : require('./json.js'),

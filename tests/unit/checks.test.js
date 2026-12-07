@@ -202,6 +202,42 @@ test('keyConfusion: a public key (PEM or JWK) used as an HS secret', () => {
   assert.deepStrictEqual(Checks.keyConfusion({ header: { alg: 'HS256' }, payload: OK }, {}), []);
 });
 
+test('keyFields: jku and x5u are addresses the token chose, and nothing is fetched', () => {
+  const f = Checks.keyFields({ header: { alg: 'RS256', jku: 'https://evil.example/keys.json', x5u: 'https://evil.example/cert.pem' }, payload: OK });
+  assert.deepStrictEqual(f.map((x) => [x.id, x.level]), [['header-jku', 'medium'], ['header-x5u', 'medium']]);
+  assert.strictEqual(f[0].text, 'The header gives a key set address (jku): "https://evil.example/keys.json". The token chose this address itself, so a server must only use it if it is on its own allow list. This page never fetches anything.');
+  assert.match(f[1].text, /certificate address \(x5u\): "https:\/\/evil\.example\/cert\.pem"\..*This page never fetches anything\.$/);
+  // Long or odd values are quoted safely and shortened.
+  const long = Checks.keyFields({ header: { jku: 'https://x/' + 'a'.repeat(200) }, payload: OK })[0].text;
+  assert.ok(long.length < 330);
+  assert.match(long, /\.\.\."\. The token chose/);
+  assert.match(Checks.keyFields({ header: { jku: 42 }, payload: OK })[0].text, /\(jku\): 42\./);
+});
+
+test('keyFields: jwk and x5c carry a key that proves nothing on its own', () => {
+  const f = Checks.keyFields({ header: { alg: 'RS256', jwk: { kty: 'RSA' }, x5c: ['MIIB'] }, payload: OK });
+  assert.deepStrictEqual(f.map((x) => [x.id, x.level]), [['header-jwk', 'medium'], ['header-x5c', 'medium']]);
+  assert.match(f[0].text, /proves nothing on its own/);
+  assert.match(f[1].text, /proves nothing unless the chain is checked/);
+});
+
+test('keyFields: kid is explained, and flagged when it holds attack characters', () => {
+  const kid = (v) => Checks.keyFields({ header: { alg: 'HS256', kid: v }, payload: OK });
+  assert.deepStrictEqual(kid('key-2024').map((x) => [x.id, x.level]), [['header-kid', 'info']]);
+  assert.strictEqual(kid('key-2024')[0].text, 'The header names its key: kid "key-2024". The server picks its own key by this name. This page never fetches anything.');
+  for (const v of ['../../dev/null', '..\\..\\x', "x' OR '1'='1", 'a"b', 'k;rm -rf', 'k|cat', '`id`', '$(id)', 'k%00', 'a\u0000b', 'a\nb', "1 -- comment"]) {
+    const f = kid(v);
+    assert.deepStrictEqual(f.map((x) => [x.id, x.level]), [['kid-injection', 'high']], JSON.stringify(v));
+    assert.ok(!f[0].text.includes(v), 'does not repeat the value');
+  }
+  // Ordinary names, including slashes, dots and dashes on their own, are fine.
+  for (const v of ['keys/2024/a', 'v1.2', 'a-b_c', '2024-06-01', '.well-known', '']) assert.deepStrictEqual(kid(v).map((x) => x.id), ['header-kid'], v);
+  assert.deepStrictEqual(kid(5).map((x) => [x.id, x.level]), [['kid-not-string', 'medium']]);
+  assert.match(kid(null)[0].text, /but it is null\.$/);
+  assert.deepStrictEqual(Checks.keyFields({ header: { alg: 'HS256', KID: '../x' }, payload: OK }), [], 'field names are case-sensitive');
+  assert.deepStrictEqual(Checks.keyFields({ header: { alg: 'HS256' }, payload: { kid: '../x', jku: 'x' } }), [], 'only the header counts');
+});
+
 test('several warnings come in a fixed order', () => {
   assert.deepStrictEqual(w({ alg: 'none' }, { nbf: 'soon', iat: 1780000000000 }), [NONE, NO_EXP, notNumber('nbf', 'string'), millis('iat')]);
   assert.deepStrictEqual(w({}, { exp: 2e12, nbf: 2e12, iat: 2e12 }), [NO_ALG, millis('exp'), millis('nbf'), millis('iat')]);
