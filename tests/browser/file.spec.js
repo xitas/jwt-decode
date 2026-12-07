@@ -5,14 +5,17 @@
 const { test, expect } = require('@playwright/test');
 const { build, FILE_URL, openApp, enterCase } = require('./capture.js');
 
-test('loads from file:// and verifies HS, RS, PS and ES signatures', async ({ page }) => {
+test('loads from file:// with no console errors and verifies HS, RS, PS and ES', async ({ page }) => {
   const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('requestfailed', (r) => { if (r.url().startsWith('file:')) errors.push('failed: ' + r.url()); });
+  page.on('pageerror', (e) => errors.push('page error: ' + e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+  page.on('requestfailed', (r) => errors.push('failed: ' + r.url()));
 
   const { cases } = build();
-  await openApp(page, FILE_URL);
-  for (const name of ['rs256 valid', 'es512 valid', 'ps384 valid']) {
+  await openApp(page, FILE_URL); // waits for the HS sample to verify
+  expect(await page.evaluate(() => [typeof B64, typeof Jwt, typeof Claims, typeof Checks, typeof Keys, typeof Highlight, typeof Verify, !!window.crypto.subtle]))
+    .toEqual(['object', 'object', 'object', 'object', 'object', 'object', 'object', true]);
+  for (const name of ['rs256 valid', 'ps384 valid', 'es256 valid', 'es512 valid']) {
     await enterCase(page, cases.find((c) => c.name === name));
     await expect(page.locator('#verifyResult'), name).toHaveAttribute('data-state', 'ok');
   }

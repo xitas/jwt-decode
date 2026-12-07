@@ -15,7 +15,10 @@ module.exports = defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:' + PORT + '/',
     locale: 'en-US',
-    timezoneId: 'UTC'
+    timezoneId: 'UTC',
+    // Kept in test-results/ only when a test fails; CI uploads them.
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure'
   },
   webServer: {
     command: 'node tools/serve.js ' + PORT,

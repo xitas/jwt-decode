@@ -1,0 +1,192 @@
+// One flow per area of the page, driven the way a person would: typing,
+// clicking and the keyboard. Details of every message are covered by the
+// unit tests and baseline.spec.js; these check the page wiring in each browser.
+'use strict';
+
+const { test, expect } = require('@playwright/test');
+const { build, openApp } = require('./capture.js');
+
+const { cases } = build();
+const byName = (n) => cases.find((c) => c.name === n);
+const ALLOWED_HOSTS = ['127.0.0.1:4173', 'fonts.googleapis.com', 'fonts.gstatic.com'];
+
+test('paste and decode: header, payload, claims, parts and signature', async ({ page }) => {
+  const hosts = new Set();
+  page.on('request', (r) => hosts.add(new URL(r.url()).host));
+  await openApp(page, '/');
+
+  const c = byName('rs256 valid');
+  await page.locator('#key').fill('');
+  await page.locator('#token').fill('');
+  await page.locator('#token').focus();
+  await page.keyboard.insertText('Bearer ' + c.token);
+
+  await expect(page.locator('#status')).toHaveAttribute('data-state', 'ok');
+  await expect(page.locator('#status .pill')).toHaveText('Decoded');
+  await expect(page.locator('#headerOut')).toContainText('"alg": "RS256"');
+  await expect(page.locator('#headerOut .k').first()).toHaveText('"alg"');
+  await expect(page.locator('#payloadOut')).toContainText('"sub": "user_1234"');
+  await expect(page.locator('#parts span.h')).toHaveText(c.token.split('.')[0]);
+  await expect(page.locator('#parts span.g')).toHaveText(c.token.split('.')[2]);
+  await expect(page.locator('#sigOut')).toHaveText(c.token.split('.')[2]);
+  await expect(page.locator('#sigMeta')).toHaveText('256 bytes');
+  // Each <dt> is the label followed by the claim name in <code>.
+  await expect(page.locator('#claims dt')).toHaveText(['Issueriss', 'Subjectsub', 'Audienceaud', 'Expiresexp', 'Not valid beforenbf', 'Issued atiat', 'Token IDjti']);
+  await expect(page.locator('#claims dd').nth(2)).toHaveText('my-app, admin-api');
+  await expect(page.locator('#keyLabel')).toHaveText('Public key (PEM)');
+  await expect(page.locator('#verifyAlg')).toHaveText('alg: RS256');
+  await expect(page.locator('#b64row')).toBeHidden();
+  await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'idle');
+
+  expect([...hosts].filter((h) => !ALLOWED_HOSTS.includes(h))).toEqual([]);
+});
+
+test('sample and Clear, by mouse and keyboard', async ({ page }) => {
+  await openApp(page, '/');
+  await expect(page.locator('#key')).toHaveValue('demo-secret');
+  await expect(page.locator('#payloadOut')).toContainText('"name": "Amina Rauf"');
+
+  // Clear by keyboard empties both fields and puts focus back in the token box.
+  await page.locator('#btnClear').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#status')).toHaveAttribute('data-state', 'empty');
+  await expect(page.locator('#status .msg')).toHaveText('Paste a token on the left to begin.');
+  await expect(page.locator('#token')).toBeFocused();
+  await expect(page.locator('#token')).toHaveValue('');
+  await expect(page.locator('#key')).toHaveValue('');
+  await expect(page.locator('#headerOut .placeholder')).toHaveText('The decoded header appears here.');
+  await expect(page.locator('#parts')).toBeHidden();
+  await expect(page.locator('#claimsPane')).toBeHidden();
+  await expect(page.locator('#verifyResult')).toHaveText('Decode a token first, then enter a key to check the signature.');
+
+  // Load sample by keyboard, then Tab moves through the controls in page order.
+  await page.locator('#btnSample').focus();
+  await page.keyboard.press('Space');
+  await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'ok');
+  await expect(page.locator('#key')).toHaveValue('demo-secret');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#btnClear')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#token')).toBeFocused();
+
+  // Clear by mouse, then the sample again by mouse.
+  await page.locator('#btnClear').click();
+  await expect(page.locator('#status')).toHaveAttribute('data-state', 'empty');
+  await page.locator('#btnSample').click();
+  await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'ok');
+  await expect(page.locator('#b64')).not.toBeChecked();
+});
+
+test('Copy puts the pretty JSON on the clipboard and shows feedback', async ({ page, context, browserName }) => {
+  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openApp(page, '/');
+
+  await page.locator('#copyHeader').click();
+  await expect(page.locator('#copyHeader')).toHaveText('Copied');
+  if (browserName === 'chromium') {
+    // The Windows clipboard turns line breaks into CRLF.
+    const text = await page.evaluate(() => navigator.clipboard.readText());
+    expect(text.replace(/\r\n/g, '\n')).toBe('{\n  "alg": "HS256",\n  "typ": "JWT"\n}');
+  }
+  await expect(page.locator('#copyHeader')).toHaveText('Copy');
+
+  await page.locator('#copyPayload').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#copyPayload')).toHaveText('Copied');
+  if (browserName === 'chromium') {
+    expect(JSON.parse(await page.evaluate(() => navigator.clipboard.readText())).name).toBe('Amina Rauf');
+  }
+
+  // With nothing decoded there is nothing to copy.
+  await page.locator('#btnClear').click();
+  await page.locator('#copyHeader').click();
+  await expect(page.locator('#copyHeader')).toHaveText('Copy');
+});
+
+test('verify box: secrets, Base64URL secrets and every kind of public key (Web Crypto)', async ({ page }) => {
+  await openApp(page, '/');
+  const token = page.locator('#token');
+  const key = page.locator('#key');
+  const result = page.locator('#verifyResult');
+
+  async function check(name, keyText, state, text) {
+    const c = byName(name);
+    await token.fill(c.token);
+    await key.fill(keyText === undefined ? c.key : keyText);
+    await expect(result, name).toHaveAttribute('data-state', state);
+    if (text) await expect(result, name).toContainText(text);
+  }
+
+  await check('hs256 valid', undefined, 'ok');
+  await check('hs256 valid', 'wrong', 'bad');
+  await expect(page.locator('#keyLabel')).toHaveText('Secret');
+
+  // The Base64URL box re-checks as soon as it is ticked or unticked.
+  await check('hs512 valid with base64url secret', undefined, 'bad');
+  await page.locator('#b64').check();
+  await expect(result).toHaveAttribute('data-state', 'ok');
+  await page.locator('#b64').press('Space');
+  await expect(result).toHaveAttribute('data-state', 'bad');
+
+  for (const name of ['rs256 valid', 'ps384 valid', 'es256 valid', 'es512 valid']) await check(name, undefined, 'ok');
+  await check('wrong rsa key', undefined, 'bad');
+  await check('tampered payload', undefined, 'bad');
+  await check('ec key for rs token', undefined, 'info', 'cannot be used with RS256');
+  await check('private key', undefined, 'info', 'looks like a private key');
+  await check('certificate', undefined, 'info', 'That is a certificate');
+  await check('pkcs1 public key', undefined, 'info', 'older PKCS#1 key');
+
+  // Emptying the key goes back to the prompt.
+  await key.fill('');
+  await expect(result).toHaveText('Enter a key to check the signature.');
+});
+
+test('errors and warnings are shown, and cleared by a good token', async ({ page }) => {
+  await openApp(page, '/');
+  const token = page.locator('#token');
+
+  await token.fill(byName('bad base64url').token);
+  await expect(page.locator('#status')).toHaveAttribute('data-state', 'invalid');
+  await expect(page.locator('#status .pill')).toHaveText('Invalid');
+  await expect(page.locator('#status .msg')).toHaveText('The header is not valid Base64URL text.');
+  await expect(page.locator('#headerOut .placeholder')).toHaveText('Fix the token to see the header.');
+  await expect(page.locator('#payloadOut .placeholder')).toHaveText('Fix the token to see the payload.');
+  await expect(page.locator('#parts')).toBeHidden();
+  await expect(page.locator('#claimsPane')).toBeHidden();
+  await expect(page.locator('#warnings')).toBeHidden();
+
+  await token.fill(byName('jwe five parts').token);
+  await expect(page.locator('#status .msg')).toContainText('encrypted token (JWE)');
+
+  await token.fill(byName('times in milliseconds').token);
+  await expect(page.locator('#warnings li')).toHaveCount(3);
+  await expect(page.locator('#warnings li').first()).toHaveText('The "exp" claim looks like milliseconds. JWT times are in seconds.');
+
+  await token.fill(byName('alg none').token);
+  await expect(page.locator('#warnings li')).toHaveText([/algorithm is "none"/]);
+  await expect(page.locator('#sigOut .placeholder')).toHaveText('This token has no signature.');
+  await expect(page.locator('#sigMeta')).toHaveText('empty');
+
+  await token.fill(byName('expired').token);
+  await expect(page.locator('#status')).toHaveAttribute('data-state', 'warn');
+  await expect(page.locator('#status .pill')).toHaveText('Expired');
+  await expect(page.locator('#claims .tag.bad')).toHaveText('Expired');
+  await expect(page.locator('#warnings')).toBeHidden();
+
+  await token.fill(byName('not yet active').token);
+  await expect(page.locator('#status .pill')).toHaveText('Not active yet');
+  await expect(page.locator('#claims .tag.wait')).toHaveText('Not active yet');
+
+  await token.fill(byName('hs256 valid').token);
+  await expect(page.locator('#status')).toHaveAttribute('data-state', 'ok');
+  await expect(page.locator('#warnings')).toBeHidden();
+});
+
+test('fits a 390 px phone screen without sideways scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openApp(page, '/');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.locator('#token').fill(byName('es512 valid').token);
+  await expect(page.locator('#status')).toHaveAttribute('data-state', 'ok');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
