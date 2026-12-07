@@ -129,6 +129,7 @@ function build() {
     { name: 'unsupported alg', token: jwt({ alg: 'EdDSA' }, { sub: 'x', exp: NOW + 50 * DAY }, null) + 'c2ln', key: 'k' },
     { name: 'html in claims', token: jwt({ alg: 'HS256', typ: '<b>JWT</b>' }, { sub: '<img src=x onerror=alert(1)>', aud: '&amp; "quoted" \\ escaped', iss: 'a\u2028b', nested: { list: [1, -2.5e3, true, null, 'x'] }, exp: NOW + 10 }, HS_SECRET), key: HS_SECRET },
     { name: 'large numbers', token: rawToken('{"alg":"HS256"}', '{"sub":"x","id":12345678901234567890,"exp":99999999999999999999,"ratio":1.50,"big":2E+3,"tiny":-0.000001e-1}', HS_SECRET), key: HS_SECRET },
+    { name: 'duplicate keys', token: rawToken('{"alg":"HS256","typ":"JWT","alg":"none"}', '{"sub":"x","exp":' + (NOW + HOUR) + ',"user":{"id":1,"id":2,"id":3},"exp":' + (NOW + 90 * DAY) + '}', HS_SECRET), key: HS_SECRET },
     { name: 'unicode payload', token: jwt({ alg: 'HS256' }, { name: 'Zoë 日本 🚀', exp: NOW + 400 * DAY }, HS_SECRET), key: HS_SECRET },
     { name: 'whitespace only', token: '  \n\t ' }
   ];

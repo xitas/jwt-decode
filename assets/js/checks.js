@@ -1,6 +1,7 @@
 /*
- * Warnings about risky tokens: no or "none" algorithm, no expiry, and times
- * that are not numbers, are too large to be exact or look like milliseconds.
+ * Warnings about risky tokens: duplicate keys, no or "none" algorithm, no
+ * expiry, and times that are not numbers, are too large to be exact or look
+ * like milliseconds.
  * Global: Checks. Pure: no DOM access, loaded in Node by the unit tests.
  * Needs: Claims, JsonText.
  */
@@ -8,10 +9,17 @@ var Checks = (function (Claims, JsonText) {
   'use strict';
 
   const isNum = Claims.isNum;
+  const COUNT = { 2: 'two', 3: 'three', 4: 'four', 5: 'five' };
+
+  /* "The payload has two exp values. ..." for each key that appears more than once. */
+  function duplicateWarnings(json, part) {
+    return JsonText.duplicates(JsonText.parse(json)).map((dup) =>
+      'The ' + part + ' has ' + (COUNT[dup.count] || dup.count) + ' ' + dup.name + ' values. Different libraries may read different ones.');
+  }
 
   /* d is a decoded token from Jwt.decode. Returns a list of messages. */
   function warnings(d) {
-    const out = [];
+    const out = d.json ? duplicateWarnings(d.json.header, 'header').concat(duplicateWarnings(d.json.payload, 'payload')) : [];
     // The payload's values as written, to quote numbers that JSON.parse rounded.
     const written = d.json ? JsonText.topLevel(JsonText.parse(d.json.payload)) : {};
     const alg = typeof d.header.alg === 'string' ? d.header.alg : '';

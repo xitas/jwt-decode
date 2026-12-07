@@ -17,7 +17,7 @@ function assertOnlySpans(html) {
   const tags = html.match(/<[^>]*>/g) || [];
   let depth = 0;
   for (const t of tags) {
-    if (/^<span class="[kbszn]">$/.test(t)) depth++;
+    if (/^<span class="[kbszn]">$/.test(t) || /^<span class="k dup" title="[^"<>]*">$/.test(t)) depth++;
     else if (t === '</span>') depth--;
     else assert.fail('unexpected tag ' + t + ' in ' + html);
     assert.ok(depth >= 0 && depth <= 1, 'spans nested or unbalanced in ' + html);
@@ -30,7 +30,7 @@ test('every fixture is highlighted exactly as the page showed it', () => {
     const d = Jwt.decode(c.token);
     if (!d.header) continue;
     // The page formats the JSON as written (JsonText); the baseline holds the <pre> contents, which wrap it in <code>.
-    const shown = (json) => '<code>' + Highlight.json(JsonText.format(JsonText.parse(json))) + '</code>';
+    const shown = (json) => { const l = JsonText.layout(JsonText.parse(json)); return '<code>' + Highlight.json(l.text, l.marks) + '</code>'; };
     assert.strictEqual(shown(d.json.header), baseline[c.name].header, c.name);
     assert.strictEqual(shown(d.json.payload), baseline[c.name].payload, c.name);
   }
@@ -64,6 +64,18 @@ test('<script>, quotes, & and </span> in keys and values come out escaped', () =
   const html = Highlight.json(pretty({ '<script>': '</span>&' }));
   assert.match(html, /&lt;script&gt;/);
   assert.match(html, /&lt;\/span&gt;&amp;/);
+});
+
+test('marked keys are flagged as duplicates, escaped like any key', () => {
+  const text = JSON.stringify({ '<a>': 1, '<b>': 2 }, null, 2).replace('<b>', '<a>');
+  const first = text.indexOf('"<a>"');
+  const second = text.indexOf('"<a>"', first + 1);
+  const html = Highlight.json(text, [[first, first + 5], [second, second + 5]]);
+  assertOnlySpans(html);
+  assert.strictEqual((html.match(/class="k dup"/g) || []).length, 2);
+  assert.match(html, /<span class="k dup" title="Duplicate key: different libraries may read different values">"&lt;a&gt;"<\/span>: <span class="n">1<\/span>/);
+  assert.strictEqual(Highlight.json(text), Highlight.json(text, []));
+  assert.doesNotMatch(Highlight.json(text), /dup/);
 });
 
 test('escape replaces &, < and > only', () => {

@@ -73,26 +73,76 @@ var JsonText = (function () {
     return tree;
   }
 
+  /* How many times each key appears in an object. A Map, so keys like "__proto__" are safe. */
+  function keyCounts(members) {
+    const counts = new Map();
+    for (const m of members) counts.set(m.key, (counts.get(m.key) || 0) + 1);
+    return counts;
+  }
+
   /*
    * Pretty text laid out like JSON.stringify(value, null, 2), but with numbers
-   * exactly as written and keys in written order. Strings are written the way
-   * JSON.stringify writes them, so escapes like é read as é.
+   * exactly as written, keys in written order and repeated keys kept. Strings
+   * are written the way JSON.stringify writes them, so escapes like é
+   * read as é. Returns { text, marks }: marks are [start, end] offsets in text
+   * of every key that appears more than once in its object.
    */
-  function format(tree) {
-    const out = (node, indent) => {
+  function layout(tree) {
+    let text = '';
+    const marks = [];
+    const walk = (node, indent) => {
       const inner = indent + '  ';
-      if (node.type === 'object') {
-        if (!node.members.length) return '{}';
-        return '{\n' + node.members.map((m) => inner + JSON.stringify(m.key) + ': ' + out(m.value, inner)).join(',\n') + '\n' + indent + '}';
+      if (node.type === 'object' || node.type === 'array') {
+        const list = node.type === 'object' ? node.members : node.items;
+        const [open, close] = node.type === 'object' ? ['{', '}'] : ['[', ']'];
+        if (!list.length) { text += open + close; return; }
+        const counts = node.type === 'object' ? keyCounts(list) : null;
+        text += open + '\n';
+        list.forEach((item, i) => {
+          text += inner;
+          if (counts) {
+            const key = JSON.stringify(item.key);
+            if (counts.get(item.key) > 1) marks.push([text.length, text.length + key.length]);
+            text += key + ': ';
+            walk(item.value, inner);
+          } else {
+            walk(item, inner);
+          }
+          text += i < list.length - 1 ? ',\n' : '\n';
+        });
+        text += indent + close;
+      } else {
+        text += node.type === 'string' ? JSON.stringify(JSON.parse(node.raw)) : node.raw;
       }
-      if (node.type === 'array') {
-        if (!node.items.length) return '[]';
-        return '[\n' + node.items.map((v) => inner + out(v, inner)).join(',\n') + '\n' + indent + ']';
-      }
-      if (node.type === 'string') return JSON.stringify(JSON.parse(node.raw));
-      return node.raw;
     };
-    return out(tree, '');
+    walk(tree, '');
+    return { text, marks };
+  }
+
+  const format = (tree) => layout(tree).text;
+
+  /*
+   * Every key that appears more than once in the same object:
+   * [{ name, count }], where name is the key with its path, like "exp" or "user.id".
+   */
+  function duplicates(tree) {
+    const out = [];
+    const walk = (node, path) => {
+      if (node.type === 'object') {
+        const counts = keyCounts(node.members);
+        for (const [key, count] of counts) if (count > 1) out.push({ name: path ? path + '.' + key : key, count });
+        const seen = new Set();
+        for (const m of node.members) {
+          if (seen.has(m.key)) continue; // describe each nested path once
+          seen.add(m.key);
+          for (const n of node.members.filter((x) => x.key === m.key)) walk(n.value, path ? path + '.' + m.key : m.key);
+        }
+      } else if (node.type === 'array') {
+        node.items.forEach((v, i) => walk(v, path + '[' + i + ']'));
+      }
+    };
+    walk(tree, '');
+    return out;
   }
 
   /* The written text of each top-level member's value; for a repeated key, the last one, as JSON.parse reads it. */
@@ -102,7 +152,7 @@ var JsonText = (function () {
     return map;
   }
 
-  return { parse, format, topLevel };
+  return { parse, layout, format, duplicates, topLevel };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = JsonText;

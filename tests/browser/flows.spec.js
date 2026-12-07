@@ -231,7 +231,15 @@ test('errors and warnings are shown, and cleared by a good token', async ({ page
   await expect(page.locator('#warnings li')).toHaveText([/"exp" claim, 99999999999999999999, is too large to be exact/]);
   await expect(page.locator('#claims dd').nth(1)).toHaveText('99999999999999999999Too large to be exact');
 
+  // Duplicate keys are warned about by name and marked where they appear.
+  // (The last alg is "none", which hides the key box, so clear the key first.)
   await page.locator('#key').fill('');
+  await token.fill(byName('duplicate keys').token);
+  await expect(page.locator('#warnings li').first()).toHaveText('The header has two alg values. Different libraries may read different ones.');
+  await expect(page.locator('#headerOut .k.dup')).toHaveText(['"alg"', '"alg"']);
+  await expect(page.locator('#payloadOut .k.dup')).toHaveCount(5);
+  await expect(page.locator('#headerOut .k.dup').first()).toHaveAttribute('title', /Duplicate key/);
+
   await token.fill(byName('hs256 valid').token);
   await expect(page.locator('#status')).toHaveAttribute('data-state', 'ok');
   await expect(page.locator('#warnings')).toBeHidden();

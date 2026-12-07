@@ -74,6 +74,18 @@ test('time claims too large to be exact are quoted as written', () => {
   assert.match(w({ alg: 'HS256' }, { exp: 1e20 })[0], /^The "exp" claim, 100000000000000000000, is too large/);
 });
 
+test('duplicate keys in the header or payload are named', () => {
+  const enc = (s) => Buffer.from(s).toString('base64url');
+  const warn = (h, p) => Checks.warnings(Jwt.decode(enc(h) + '.' + enc(p) + '.'));
+  assert.deepStrictEqual(warn('{"alg":"HS256","alg":"none"}', '{"exp":1780000000}').slice(0, 1),
+    ['The header has two alg values. Different libraries may read different ones.']);
+  assert.deepStrictEqual(warn('{"alg":"HS256"}', '{"exp":1,"exp":2,"exp":3,"exp":4,"exp":5,"exp":6}').slice(0, 1),
+    ['The payload has 6 exp values. Different libraries may read different ones.']);
+  assert.deepStrictEqual(warn('{"alg":"HS256"}', '{"exp":1780000000,"user":{"role":"a","role":"admin"}}'),
+    ['The payload has two user.role values. Different libraries may read different ones.']);
+  assert.deepStrictEqual(warn('{"alg":"HS256"}', '{"exp":1780000000}'), []);
+});
+
 test('several warnings come in a fixed order', () => {
   assert.deepStrictEqual(w({ alg: 'none' }, { nbf: 'soon', iat: 1780000000000 }), [NONE, NO_EXP, notNumber('nbf', 'string'), millis('iat')]);
   assert.deepStrictEqual(w({}, { exp: 2e12, nbf: 2e12, iat: 2e12 }), [NO_ALG, millis('exp'), millis('nbf'), millis('iat')]);

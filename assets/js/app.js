@@ -206,13 +206,16 @@
 
   function showToken(d) {
     cur = d;
-    // Show the JSON as written in the token, so every number keeps its digits.
+    // Show the JSON as written in the token, so every number keeps its digits
+    // and repeated keys are shown (and marked) rather than silently dropped.
     const payloadTree = JsonText.parse(d.json.payload);
     d.raw = JsonText.topLevel(payloadTree);
-    headerText = JsonText.format(JsonText.parse(d.json.header));
-    payloadText = JsonText.format(payloadTree);
-    el.headerOut.innerHTML = Highlight.json(headerText);
-    el.payloadOut.innerHTML = Highlight.json(payloadText);
+    const header = JsonText.layout(JsonText.parse(d.json.header));
+    const payload = JsonText.layout(payloadTree);
+    headerText = header.text;
+    payloadText = payload.text;
+    el.headerOut.innerHTML = Highlight.json(header.text, header.marks);
+    el.payloadOut.innerHTML = Highlight.json(payload.text, payload.marks);
 
     if (d.parts[2]) {
       el.sigOut.textContent = d.parts[2];
