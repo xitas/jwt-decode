@@ -35,7 +35,8 @@ async function main() {
   const baseline = args.includes('--baseline');
   const shots = !baseline && !args.includes('--no-shots');
   const casesAt = args.indexOf('--cases');
-  const out = baseline ? null : args.find((a, i) => !a.startsWith('--') && i !== casesAt + 1);
+  // The output folder is the first argument that is neither a flag nor the --cases file.
+  const out = baseline ? null : args.find((a, i) => !a.startsWith('--') && !(casesAt >= 0 && i === casesAt + 1));
   if (!out && !baseline) throw new Error('Usage: node tools/capture.js <out-dir> [--no-shots] [--cases <file>] | --baseline');
   const cases = casesAt >= 0 ? JSON.parse(fs.readFileSync(args[casesAt + 1], 'utf8')) : build().cases;
   if (out) {
