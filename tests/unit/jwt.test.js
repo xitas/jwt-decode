@@ -45,10 +45,12 @@ test('bad Base64URL in the header or payload', () => {
   assert.strictEqual(error(H + '.' + P + '=.'), 'The payload is not valid Base64URL text.');
 });
 
-test('bad UTF-8 is reported with the Base64URL message', () => {
-  const badUtf8 = Buffer.from([0x7b, 0xff, 0xfe, 0x7d]).toString('base64url');
-  assert.strictEqual(error(badUtf8 + '.' + P + '.'), 'The header is not valid Base64URL text.');
-  assert.strictEqual(error(H + '.' + badUtf8 + '.'), 'The payload is not valid Base64URL text.');
+test('bytes that are not UTF-8 get their own message', () => {
+  for (const bytes of [[0x7b, 0xff, 0xfe, 0x7d], [0x7b, 0xc3, 0x7d], [0x7b, 0xed, 0xa0, 0x80, 0x7d]]) {
+    const bad = Buffer.from(bytes).toString('base64url');
+    assert.strictEqual(error(bad + '.' + P + '.'), "The header decodes to bytes that aren't valid UTF-8 text.", bad);
+    assert.strictEqual(error(H + '.' + bad + '.'), "The payload decodes to bytes that aren't valid UTF-8 text.", bad);
+  }
 });
 
 test('invalid JSON', () => {

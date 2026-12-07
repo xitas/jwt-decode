@@ -11,11 +11,17 @@ var Jwt = (function (B64) {
   const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
   function parsePart(text, name) {
-    let json;
+    let bytes;
     try {
-      json = new TextDecoder('utf-8', { fatal: true }).decode(B64.toBytes(text));
+      bytes = B64.toBytes(text);
     } catch (e) {
       throw new UserError('The ' + name + ' is not valid Base64URL text.');
+    }
+    let json;
+    try {
+      json = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch (e) {
+      throw new UserError('The ' + name + " decodes to bytes that aren't valid UTF-8 text.");
     }
     try {
       return JSON.parse(json);
