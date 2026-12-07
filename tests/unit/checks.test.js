@@ -21,7 +21,7 @@ test('every fixture gives the findings the page showed', () => {
   for (const c of fixtures.cases) {
     const d = Jwt.decode(c.token);
     if (!d.header) continue;
-    const shown = Checks.findings(d, { key: c.key || '', keyIsB64: !!c.b64 }).map((f) => f.level + ': ' + f.text);
+    const shown = Checks.findings(d, { key: c.key || '', keyIsB64: !!c.b64, now: fixtures.fixedNow }).map((f) => f.level + ': ' + f.text);
     assert.deepStrictEqual(shown.length ? shown : ['No problems found.'], baseline[c.name].findings, c.name);
   }
 });
@@ -77,10 +77,12 @@ test('time claims that are not numbers', () => {
 });
 
 test('time claims in milliseconds, above 1e11 only', () => {
+  // Just this check: an nbf of 1e11 seconds is also after exp, which timeOrder reports.
+  const tv = (payload) => Checks.timeValues({ header: { alg: 'HS256' }, payload }).map((f) => f.text);
   for (const k of ['exp', 'nbf', 'iat']) {
-    assert.deepStrictEqual(w({ alg: 'HS256' }, { ...OK, [k]: 1780000000000 }), [millis(k)], k);
-    assert.deepStrictEqual(w({ alg: 'HS256' }, { ...OK, [k]: 1e11 }), [], k + ' at 1e11');
-    assert.deepStrictEqual(w({ alg: 'HS256' }, { ...OK, [k]: 1e11 + 1 }), [millis(k)], k + ' just above 1e11');
+    assert.deepStrictEqual(tv({ ...OK, [k]: 1780000000000 }), [millis(k)], k);
+    assert.deepStrictEqual(tv({ ...OK, [k]: 1e11 }), [], k + ' at 1e11');
+    assert.deepStrictEqual(tv({ ...OK, [k]: 1e11 + 1 }), [millis(k)], k + ' just above 1e11');
   }
 });
 
@@ -257,6 +259,44 @@ test('critical: b64 false cannot be verified here; b64 true is ordinary', () => 
     assert.deepStrictEqual(Checks.critical({ header: { b64 }, payload: OK }), [], String(b64));
     assert.strictEqual(Checks.verifyUnsupported({ header: { b64 } }), null, String(b64));
   }
+});
+
+test('timeOrder: nbf after exp, and exp before iat, at the exact second', () => {
+  const ids = (payload) => Checks.timeOrder({ header: {}, payload }, { now: 0 }).map((f) => f.id);
+  assert.deepStrictEqual(ids({ nbf: 101, exp: 100 }), ['nbf-after-exp']);
+  assert.deepStrictEqual(ids({ nbf: 100, exp: 100 }), [], 'equal is not after');
+  assert.deepStrictEqual(ids({ iat: -1, exp: -2 }), ['exp-before-iat']);
+  assert.deepStrictEqual(ids({ iat: -1, exp: -1 }), [], 'equal is not before');
+  assert.strictEqual(Checks.timeOrder({ header: {}, payload: { nbf: 2, exp: 1 } }, { now: 0 })[0].text, 'The token becomes valid (nbf) only after it expires (exp), so it is never valid.');
+  // Times that are not plain seconds are left out.
+  assert.deepStrictEqual(ids({ nbf: '101', exp: 100 }), []);
+  assert.deepStrictEqual(ids({ nbf: 2e12, exp: 100 }), [], 'milliseconds');
+  assert.deepStrictEqual(ids({ nbf: 1e20, exp: 100 }), [], 'too large');
+});
+
+test('timeOrder: iat in the future, beyond the allowed clock difference', () => {
+  const NOW_S = 1780315200;
+  const at = (iat, skew) => Checks.timeOrder({ header: {}, payload: { iat } }, { now: NOW_S * 1000, skew });
+  assert.deepStrictEqual(at(NOW_S).map((f) => f.id), [], 'issued exactly now');
+  assert.deepStrictEqual(at(NOW_S + 1).map((f) => f.id), ['iat-future']);
+  assert.strictEqual(at(NOW_S + 90)[0].text, 'The token says it was issued (iat) 1 minute after the time it is checked at.');
+  assert.deepStrictEqual(at(NOW_S + 300, 300), [], 'exactly at the allowed difference');
+  assert.deepStrictEqual(at(NOW_S + 301, 300).map((f) => f.id), ['iat-future']);
+  assert.match(at(NOW_S + 301, 300)[0].text, /, beyond the allowed clock difference\.$/);
+  assert.deepStrictEqual(at(NOW_S - 1000), []);
+  // With no check time given, the current time is used.
+  assert.deepStrictEqual(Checks.timeOrder({ header: {}, payload: { iat: Date.now() / 1000 + 3600 } }, {}).map((f) => f.id), ['iat-future']);
+});
+
+test('timeOrder: a lifetime of more than a year, from iat to exp', () => {
+  const life = (seconds) => Checks.timeOrder({ header: {}, payload: { iat: 0, exp: seconds } }, { now: 0 });
+  assert.strictEqual(Checks.LONG_LIFETIME, 365 * 86400);
+  assert.deepStrictEqual(life(365 * 86400), [], 'exactly a year');
+  assert.deepStrictEqual(life(365 * 86400 + 1).map((f) => [f.id, f.level]), [['long-lifetime', 'medium']]);
+  assert.strictEqual(life(2 * 365 * 86400)[0].text, 'The token is valid for 2 years (from iat to exp). A long-lived token stays useful to anyone who steals it.');
+  assert.match(life(400 * 86400)[0].text, /valid for 13 months/);
+  // Needs both: no iat, or no exp, is not a lifetime.
+  assert.deepStrictEqual(Checks.timeOrder({ header: {}, payload: { exp: 1e10 } }, { now: 0 }), []);
 });
 
 test('several warnings come in a fixed order', () => {

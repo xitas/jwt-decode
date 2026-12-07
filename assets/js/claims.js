@@ -37,15 +37,20 @@ var Claims = (function () {
     const diff = ms / 1000 - Math.floor(now / 1000);
     const s = Math.floor(Math.abs(diff));
     if (s < 1) return 'just now';
-    let text;
-    if (s < MIN) text = unit(s, 'second');
-    else if (s < HOUR) text = unit(Math.floor(s / MIN), 'minute');
-    else if (s < DAY) text = two(Math.floor(s / HOUR), 'hour', Math.floor((s % HOUR) / MIN), 'minute');
-    else if (s < 7 * DAY) text = two(Math.floor(s / DAY), 'day', Math.floor((s % DAY) / HOUR), 'hour');
-    else if (s < 60 * DAY) text = unit(Math.floor(s / DAY), 'day');
-    else if (s < 730 * DAY) text = unit(Math.floor(s / (30 * DAY)), 'month');
-    else text = unit(Math.floor(s / (365 * DAY)), 'year');
+    const text = duration(s);
     return diff >= 0 ? 'in ' + text : text + ' ago';
+  }
+
+  /* A length of time in seconds as words, rounded down, like "2 hours 30 minutes" (see relative). */
+  function duration(seconds) {
+    const s = Math.floor(Math.abs(seconds));
+    if (s < MIN) return unit(s, 'second');
+    if (s < HOUR) return unit(Math.floor(s / MIN), 'minute');
+    if (s < DAY) return two(Math.floor(s / HOUR), 'hour', Math.floor((s % HOUR) / MIN), 'minute');
+    if (s < 7 * DAY) return two(Math.floor(s / DAY), 'day', Math.floor((s % DAY) / HOUR), 'hour');
+    if (s < 60 * DAY) return unit(Math.floor(s / DAY), 'day');
+    if (s < 730 * DAY) return unit(Math.floor(s / (30 * DAY)), 'month');
+    return unit(Math.floor(s / (365 * DAY)), 'year');
   }
 
   function timeInfo(seconds, now = Date.now()) {
@@ -64,7 +69,7 @@ var Claims = (function () {
     return 'active';
   }
 
-  return { isNum, tooLarge, NAMES, relative, timeInfo, timeStatus };
+  return { isNum, tooLarge, NAMES, relative, duration, timeInfo, timeStatus };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = Claims;

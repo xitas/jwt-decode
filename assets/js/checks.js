@@ -192,7 +192,36 @@ var Checks = (function (B64, Claims, JsonText, Keys) {
     return out;
   }
 
-  const ALL = [duplicates, algorithm, timeValues, secretStrength, keyConfusion, keyFields, critical];
+  /* Longest lifetime (iat to exp) before it is called very long: a year. */
+  const LONG_LIFETIME = 365 * 86400;
+
+  /*
+   * Times that contradict each other, or the check time. ctx.now is the
+   * check time in milliseconds (default now) and ctx.skew the allowed clock
+   * difference in seconds (default 0). Times that are not plain seconds are
+   * left out: timeValues already flags them, and they would give nonsense here.
+   */
+  function timeOrder(d, ctx) {
+    const now = ctx.now === undefined ? Date.now() : ctx.now;
+    const skew = ctx.skew || 0;
+    const t = {};
+    for (const k of ['exp', 'nbf', 'iat']) {
+      const v = d.payload[k];
+      if (isNum(v) && !Claims.tooLarge(v) && v <= 1e11) t[k] = v;
+    }
+    const out = [];
+    if ('nbf' in t && 'exp' in t && t.nbf > t.exp) out.push(finding('nbf-after-exp', 'medium', 'The token becomes valid (nbf) only after it expires (exp), so it is never valid.'));
+    if ('exp' in t && 'iat' in t && t.exp < t.iat) out.push(finding('exp-before-iat', 'medium', 'The token expires (exp) before it was issued (iat).'));
+    if ('iat' in t && t.iat * 1000 > now + skew * 1000) {
+      out.push(finding('iat-future', 'medium', 'The token says it was issued (iat) ' + Claims.duration(t.iat - now / 1000) + ' after the time it is checked at' + (skew ? ', beyond the allowed clock difference' : '') + '.'));
+    }
+    if ('exp' in t && 'iat' in t && t.exp - t.iat > LONG_LIFETIME) {
+      out.push(finding('long-lifetime', 'medium', 'The token is valid for ' + Claims.duration(t.exp - t.iat) + ' (from iat to exp). A long-lived token stays useful to anyone who steals it.'));
+    }
+    return out;
+  }
+
+  const ALL = [duplicates, algorithm, timeValues, secretStrength, keyConfusion, keyFields, critical, timeOrder];
 
   /*
    * Every finding for a decoded token, most serious first; within a level, in
@@ -204,7 +233,7 @@ var Checks = (function (B64, Claims, JsonText, Keys) {
     return out.map((f, i) => [f, i]).sort((a, b) => LEVELS.indexOf(a[0].level) - LEVELS.indexOf(b[0].level) || a[1] - b[1]).map(([f]) => f);
   }
 
-  return { LEVELS, CRITICAL_FIELDS, SECRET_BYTES, EXAMPLE_SECRETS, verifyRefusal, duplicates, algorithm, timeValues, secretStrength, looksLikeKey, keyConfusion, keyFields, critical, verifyUnsupported, findings };
+  return { LEVELS, CRITICAL_FIELDS, SECRET_BYTES, EXAMPLE_SECRETS, verifyRefusal, duplicates, algorithm, timeValues, secretStrength, looksLikeKey, keyConfusion, keyFields, critical, verifyUnsupported, LONG_LIFETIME, timeOrder, findings };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'),
   typeof Claims !== 'undefined' ? Claims : require('./claims.js'),
   typeof JsonText !== 'undefined' ? JsonText : require('./json.js'),
