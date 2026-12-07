@@ -1,7 +1,7 @@
 // Known bugs, recorded as todo tests. Each test states the correct behaviour,
 // so it fails today; node --test reports it as a todo without failing the run.
 // When a bug is fixed, remove the `todo` option so the test guards the fix.
-// Bugs that need a real page are in tests/browser/known-bugs.spec.js.
+// Bugs that need a real page would go in a browser test with test.fail().
 'use strict';
 
 const test = require('node:test');
@@ -11,12 +11,6 @@ const Jwt = load('jwt.js');
 const Checks = load('checks.js');
 
 const enc = (s) => Buffer.from(s).toString('base64url');
-
-test('numbers above 2^53 keep all their digits',
-  { todo: 'JSON.parse rounds them, so 12345678901234567890 shows as 12345678901234567000' }, () => {
-    const d = Jwt.decode(enc('{"alg":"HS256"}') + '.' + enc('{"id":12345678901234567890}') + '.');
-    assert.match(JSON.stringify(d.payload), /12345678901234567890/);
-  });
 
 test('duplicate keys in the header or payload are warned about',
   { todo: 'JSON.parse keeps the last value silently, so a second alg or exp goes unnoticed' }, () => {
@@ -28,7 +22,3 @@ test('duplicate keys in the header or payload are warned about',
       assert.ok(Checks.warnings(d).some((w) => /duplicate|more than once/i.test(w)), header + ' ' + payload);
     }
   });
-
-test('a quick check that the todo inputs really are what they claim', () => {
-  assert.ok(12345678901234567890 > Number.MAX_SAFE_INTEGER);
-});

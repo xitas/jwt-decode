@@ -61,6 +61,19 @@ test('time claims in milliseconds, above 1e11 only', () => {
   }
 });
 
+test('time claims too large to be exact are quoted as written', () => {
+  const enc = (s) => Buffer.from(s).toString('base64url');
+  const d = Jwt.decode(enc('{"alg":"HS256"}') + '.' + enc('{"exp":99999999999999999999,"iat":12345678901234567890}') + '.');
+  assert.deepStrictEqual(Checks.warnings(d), [
+    'The "exp" claim, 99999999999999999999, is too large to be exact, so time checks read it as 100000000000000000000.',
+    'The "iat" claim, 12345678901234567890, is too large to be exact, so time checks read it as 12345678901234567000.'
+  ]);
+  // Exactly 2^53 - 1 is still exact (and looks like milliseconds).
+  assert.deepStrictEqual(w({ alg: 'HS256' }, { exp: Number.MAX_SAFE_INTEGER }), [millis('exp')]);
+  // Without the written text, the parsed value is quoted.
+  assert.match(w({ alg: 'HS256' }, { exp: 1e20 })[0], /^The "exp" claim, 100000000000000000000, is too large/);
+});
+
 test('several warnings come in a fixed order', () => {
   assert.deepStrictEqual(w({ alg: 'none' }, { nbf: 'soon', iat: 1780000000000 }), [NONE, NO_EXP, notNumber('nbf', 'string'), millis('iat')]);
   assert.deepStrictEqual(w({}, { exp: 2e12, nbf: 2e12, iat: 2e12 }), [NO_ALG, millis('exp'), millis('nbf'), millis('iat')]);

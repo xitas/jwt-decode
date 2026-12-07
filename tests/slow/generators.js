@@ -9,6 +9,7 @@ const B64 = load('base64url.js');
 const Jwt = load('jwt.js');
 const Checks = load('checks.js');
 const Highlight = load('highlight.js');
+const JsonText = load('json.js');
 const Verify = load('verify.js');
 
 /* Small seeded random generator so failures can be reproduced. */
@@ -54,6 +55,10 @@ function fuzz(n, seed) {
     if (d.error) { assert.strictEqual(typeof d.error, 'string', t); continue; }
     decoded++;
     Checks.warnings(d).forEach((w) => assert.strictEqual(typeof w, 'string'));
+    // Formatting the text as written never changes a value.
+    for (const [json, v] of [[d.json.header, d.header], [d.json.payload, d.payload]]) {
+      assert.deepStrictEqual(JSON.parse(JsonText.format(JsonText.parse(json))), v, t);
+    }
     for (const v of [d.header, d.payload]) {
       const html = Highlight.json(JSON.stringify(v, null, 2));
       assert.ok(!/<(?!\/?span\b)/.test(html), t);
@@ -110,6 +115,10 @@ async function fuzzBroken(n, seed, tokens, key) {
     if (d.empty || d.error) continue;
     decoded++;
     Checks.warnings(d).forEach((w) => assert.strictEqual(typeof w, 'string'));
+    // Formatting the text as written never changes a value.
+    for (const [json, v] of [[d.json.header, d.header], [d.json.payload, d.payload]]) {
+      assert.deepStrictEqual(JSON.parse(JsonText.format(JsonText.parse(json))), v, t);
+    }
     for (const v of [d.header, d.payload]) {
       const html = Highlight.json(JSON.stringify(v, null, 2));
       assert.ok(!/<(?!\/?span\b)/.test(html), t);

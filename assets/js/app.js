@@ -65,7 +65,8 @@
     el.parts.hidden = false;
   }
 
-  function renderClaims(payload) {
+  /* raw holds each top-level value as written in the token (JsonText.topLevel), so numbers show every digit. */
+  function renderClaims(payload, raw) {
     el.claims.innerHTML = '';
     let count = 0;
     Claims.NAMES.forEach(([key, label]) => {
@@ -91,6 +92,9 @@
         sub.className = 'sub';
         sub.textContent = info.utc + ' · ' + info.rel;
         dd.appendChild(sub);
+      } else if (typeof v === 'number' && raw[key] !== undefined) {
+        dd.textContent = raw[key];
+        if (['exp', 'nbf', 'iat'].includes(key) && Claims.tooLarge(v)) dd.appendChild(tag('Too large to be exact', 'bad'));
       } else {
         dd.textContent = Array.isArray(v) ? v.join(', ') : (typeof v === 'object' ? JSON.stringify(v) : String(v));
       }
@@ -202,8 +206,11 @@
 
   function showToken(d) {
     cur = d;
-    headerText = JSON.stringify(d.header, null, 2);
-    payloadText = JSON.stringify(d.payload, null, 2);
+    // Show the JSON as written in the token, so every number keeps its digits.
+    const payloadTree = JsonText.parse(d.json.payload);
+    d.raw = JsonText.topLevel(payloadTree);
+    headerText = JsonText.format(JsonText.parse(d.json.header));
+    payloadText = JsonText.format(payloadTree);
     el.headerOut.innerHTML = Highlight.json(headerText);
     el.payloadOut.innerHTML = Highlight.json(payloadText);
 
@@ -216,7 +223,7 @@
     }
 
     renderParts(d.parts);
-    renderClaims(d.payload);
+    renderClaims(d.payload, d.raw);
     renderWarnings(Checks.warnings(d));
     sigState = 'unchecked'; // until verify() below has checked this token
     renderStatus(d);
@@ -227,7 +234,7 @@
   /* Refresh the "expires in" wording as time passes. */
   setInterval(() => {
     if (!cur) return;
-    renderClaims(cur.payload);
+    renderClaims(cur.payload, cur.raw);
     renderStatus(cur);
   }, 30000);
 

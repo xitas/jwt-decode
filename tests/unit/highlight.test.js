@@ -5,6 +5,7 @@ const assert = require('node:assert');
 const { load, fixtures, baseline } = require('./helpers.js');
 const Jwt = load('jwt.js');
 const Highlight = load('highlight.js');
+const JsonText = load('json.js');
 
 const pretty = (v) => JSON.stringify(v, null, 2);
 
@@ -28,9 +29,10 @@ test('every fixture is highlighted exactly as the page showed it', () => {
   for (const c of fixtures.cases) {
     const d = Jwt.decode(c.token);
     if (!d.header) continue;
-    // The baseline holds the <pre> contents, which wrap the output in <code>.
-    assert.strictEqual('<code>' + Highlight.json(pretty(d.header)) + '</code>', baseline[c.name].header, c.name);
-    assert.strictEqual('<code>' + Highlight.json(pretty(d.payload)) + '</code>', baseline[c.name].payload, c.name);
+    // The page formats the JSON as written (JsonText); the baseline holds the <pre> contents, which wrap it in <code>.
+    const shown = (json) => '<code>' + Highlight.json(JsonText.format(JsonText.parse(json))) + '</code>';
+    assert.strictEqual(shown(d.json.header), baseline[c.name].header, c.name);
+    assert.strictEqual(shown(d.json.payload), baseline[c.name].payload, c.name);
   }
 });
 

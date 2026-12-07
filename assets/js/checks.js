@@ -1,10 +1,10 @@
 /*
  * Warnings about risky tokens: no or "none" algorithm, no expiry, and times
- * that are not numbers or look like milliseconds.
+ * that are not numbers, are too large to be exact or look like milliseconds.
  * Global: Checks. Pure: no DOM access, loaded in Node by the unit tests.
- * Needs: Claims.
+ * Needs: Claims, JsonText.
  */
-var Checks = (function (Claims) {
+var Checks = (function (Claims, JsonText) {
   'use strict';
 
   const isNum = Claims.isNum;
@@ -12,6 +12,8 @@ var Checks = (function (Claims) {
   /* d is a decoded token from Jwt.decode. Returns a list of messages. */
   function warnings(d) {
     const out = [];
+    // The payload's values as written, to quote numbers that JSON.parse rounded.
+    const written = d.json ? JsonText.topLevel(JsonText.parse(d.json.payload)) : {};
     const alg = typeof d.header.alg === 'string' ? d.header.alg : '';
     if (!alg) out.push('The header has no "alg" value, so the signing algorithm is unknown.');
     if (alg.toLowerCase() === 'none') out.push('This token is unsecured: its algorithm is "none", so it has no signature. Never trust it for authentication.');
@@ -20,12 +22,14 @@ var Checks = (function (Claims) {
       if (!(k in d.payload)) return;
       const v = d.payload[k];
       if (!isNum(v)) out.push('The "' + k + '" claim should be a number of seconds, but it is ' + (typeof v) + '.');
+      else if (Claims.tooLarge(v)) out.push('The "' + k + '" claim, ' + (written[k] || String(v)) + ', is too large to be exact, so time checks read it as ' + String(v) + '.');
       else if (v > 1e11) out.push('The "' + k + '" claim looks like milliseconds. JWT times are in seconds.');
     });
     return out;
   }
 
   return { warnings };
-})(typeof Claims !== 'undefined' ? Claims : require('./claims.js'));
+})(typeof Claims !== 'undefined' ? Claims : require('./claims.js'),
+  typeof JsonText !== 'undefined' ? JsonText : require('./json.js'));
 
 if (typeof module !== 'undefined' && module.exports) module.exports = Checks;

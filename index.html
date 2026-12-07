@@ -118,16 +118,18 @@
     Each one defines a single global, and defer runs them in this order:
       1. base64url.js  B64        Base64URL and UserError
       2. jwt.js        Jwt        split and decode a token          (needs B64)
-      3. claims.js     Claims     claim names, times, expiry
-      4. checks.js     Checks     warnings about risky tokens       (needs Claims)
-      5. keys.js       Keys       supported algorithms, PEM keys    (needs B64)
-      6. highlight.js  Highlight  escaped JSON highlighting
-      7. verify.js     Verify     Web Crypto signature checks       (needs B64, Keys)
-      8. theme.js      Theme      the System / Light / Dark switch  (page UI)
-      9. app.js        (none)     the page UI                       (needs 1 to 7)
+      3. json.js       JsonText   JSON exactly as written in it
+      4. claims.js     Claims     claim names, times, expiry
+      5. checks.js     Checks     warnings about risky tokens       (needs Claims, JsonText)
+      6. keys.js       Keys       supported algorithms, PEM keys    (needs B64)
+      7. highlight.js  Highlight  escaped JSON highlighting
+      8. verify.js     Verify     Web Crypto signature checks       (needs B64, Keys)
+      9. theme.js      Theme      the System / Light / Dark switch  (page UI)
+     10. app.js        (none)     the page UI                       (needs 1 to 8)
   -->
   <script src="assets/js/base64url.js" defer></script>
   <script src="assets/js/jwt.js" defer></script>
+  <script src="assets/js/json.js" defer></script>
   <script src="assets/js/claims.js" defer></script>
   <script src="assets/js/checks.js" defer></script>
   <script src="assets/js/keys.js" defer></script>

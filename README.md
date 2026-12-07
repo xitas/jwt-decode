@@ -27,6 +27,7 @@ A JSON Web Token decoder built with plain HTML, CSS and JavaScript. Paste a toke
 │   └── js/
 │       ├── base64url.js  # B64: Base64URL to bytes and back
 │       ├── jwt.js        # Jwt: split a token and decode its header and payload
+│       ├── json.js       # JsonText: show JSON exactly as written, every digit kept
 │       ├── claims.js     # Claims: claim names, readable times, expired or not yet active
 │       ├── checks.js     # Checks: warnings about risky tokens
 │       ├── keys.js       # Keys: supported algorithms and reading PEM public keys
@@ -100,7 +101,7 @@ Known bugs are recorded as tests that are expected to fail: `todo` tests in `tes
 - Public keys must be in the `BEGIN PUBLIC KEY` (SPKI) format. Certificates and older `BEGIN RSA PUBLIC KEY` keys need converting first. The page shows the `openssl` command for this.
 - Algorithms such as `EdDSA` and `ES256K` can be decoded but not verified here.
 - Signature checks need a secure page. They work on `https`, on `localhost` and on GitHub Pages.
-- Very large numbers in a payload can lose precision, because the page uses the browser's `JSON.parse`.
+- The header and payload are shown exactly as written in the token, so very large numbers keep every digit. Checks use the browser's `JSON.parse`, so a time claim beyond 2^53 is flagged as too large to be exact.
 
 ## License
 

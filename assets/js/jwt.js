@@ -10,7 +10,8 @@ var Jwt = (function (B64) {
 
   const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-  function parsePart(text, name) {
+  /* Returns { value, json }: the parsed value, and the JSON text as written, for display. */
+  function readPart(text, name) {
     let bytes;
     try {
       bytes = B64.toBytes(text);
@@ -24,14 +25,17 @@ var Jwt = (function (B64) {
       throw new UserError('The ' + name + " decodes to bytes that aren't valid UTF-8 text.");
     }
     try {
-      return JSON.parse(json);
+      return { value: JSON.parse(json), json };
     } catch (e) {
       throw new UserError('The ' + name + ' decodes to text that is not valid JSON.');
     }
   }
 
+  const parsePart = (text, name) => readPart(text, name).value;
+
   /*
-   * Returns { empty: true }, { error: message } or { token, parts, header, payload }.
+   * Returns { empty: true }, { error: message } or { token, parts, header, payload, json },
+   * where json holds the header and payload JSON text as written in the token.
    * A pasted "Bearer " prefix and line breaks are removed first.
    */
   function decode(raw) {
@@ -42,13 +46,15 @@ var Jwt = (function (B64) {
     if (parts.length === 5) return { error: 'This looks like an encrypted token (JWE) with five parts. Only signed tokens (JWS) with three parts can be decoded here.' };
     if (parts.length !== 3) return { error: 'A JWT has 3 parts separated by dots, but this has ' + parts.length + '.' };
     try {
-      const header = parsePart(parts[0], 'header');
+      const h = readPart(parts[0], 'header');
+      const header = h.value;
       if (!isObject(header)) return { error: 'The header must be a JSON object.' };
-      const payload = parsePart(parts[1], 'payload');
+      const p = readPart(parts[1], 'payload');
+      const payload = p.value;
       if (!isObject(payload)) return { error: 'The payload must be a JSON object of claims.' };
       // A length of 4n+1 can never be Base64URL, whatever the characters.
       if (!/^[A-Za-z0-9_-]*$/.test(parts[2]) || parts[2].length % 4 === 1) return { error: 'The signature is not valid Base64URL text.' };
-      return { token: t, parts, header, payload };
+      return { token: t, parts, header, payload, json: { header: h.json, payload: p.json } };
     } catch (e) {
       if (e instanceof UserError) return { error: e.message };
       throw e;

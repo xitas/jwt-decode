@@ -12,7 +12,7 @@ const { JS } = require('./helpers.js');
 const ROOT = path.join(JS, '..', '..');
 // [file, global, pure]: pure files have no DOM access and run in Node.
 const ORDER = [
-  ['base64url.js', 'B64', true], ['jwt.js', 'Jwt', true], ['claims.js', 'Claims', true], ['checks.js', 'Checks', true],
+  ['base64url.js', 'B64', true], ['jwt.js', 'Jwt', true], ['json.js', 'JsonText', true], ['claims.js', 'Claims', true], ['checks.js', 'Checks', true],
   ['keys.js', 'Keys', true], ['highlight.js', 'Highlight', true], ['verify.js', 'Verify', true],
   ['theme.js', 'Theme', false], ['app.js', null, false]
 ];

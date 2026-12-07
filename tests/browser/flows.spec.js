@@ -224,6 +224,13 @@ test('errors and warnings are shown, and cleared by a good token', async ({ page
   await expect(page.locator('#status .pill')).toHaveText('Not active yet');
   await expect(page.locator('#claims .tag.wait')).toHaveText('Not active yet');
 
+  // Large numbers show every digit, and a time claim too large to be exact says so.
+  await token.fill(byName('large numbers').token);
+  await expect(page.locator('#payloadOut')).toContainText('"id": 12345678901234567890');
+  await expect(page.locator('#payloadOut')).toContainText('"ratio": 1.50');
+  await expect(page.locator('#warnings li')).toHaveText([/"exp" claim, 99999999999999999999, is too large to be exact/]);
+  await expect(page.locator('#claims dd').nth(1)).toHaveText('99999999999999999999Too large to be exact');
+
   await page.locator('#key').fill('');
   await token.fill(byName('hs256 valid').token);
   await expect(page.locator('#status')).toHaveAttribute('data-state', 'ok');

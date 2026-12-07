@@ -8,6 +8,9 @@ var Claims = (function () {
 
   const isNum = (v) => typeof v === 'number' && isFinite(v);
 
+  /* Beyond 2^53 a number cannot be held exactly, so JSON.parse has rounded it. */
+  const tooLarge = (v) => isNum(v) && Math.abs(v) > Number.MAX_SAFE_INTEGER;
+
   const NAMES = [
     ['iss', 'Issuer'], ['sub', 'Subject'], ['aud', 'Audience'],
     ['exp', 'Expires'], ['nbf', 'Not valid before'], ['iat', 'Issued at'], ['jti', 'Token ID']
@@ -61,7 +64,7 @@ var Claims = (function () {
     return 'active';
   }
 
-  return { isNum, NAMES, relative, timeInfo, timeStatus };
+  return { isNum, tooLarge, NAMES, relative, timeInfo, timeStatus };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = Claims;
