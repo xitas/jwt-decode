@@ -21,11 +21,25 @@ A JSON Web Token decoder built with plain HTML, CSS and JavaScript. Paste a toke
 
 ```
 .
-├── index.html   # Page markup
-├── style.css    # Styles
-├── script.js    # Decoding, claim handling, signature checks and UI
-└── README.md
+├── index.html            # Page markup; loads the scripts below in order
+├── assets/
+│   ├── css/style.css     # Styles, light and dark
+│   └── js/
+│       ├── base64url.js  # B64: Base64URL to bytes and back
+│       ├── jwt.js        # Jwt: split a token and decode its header and payload
+│       ├── claims.js     # Claims: claim names, readable times, expired or not yet active
+│       ├── checks.js     # Checks: warnings about risky tokens
+│       ├── keys.js       # Keys: supported algorithms and reading PEM public keys
+│       ├── highlight.js  # Highlight: escaped JSON syntax highlighting
+│       ├── verify.js     # Verify: signature checks and the sample token (Web Crypto)
+│       └── app.js        # The page UI
+├── tests/                # Unit tests (Node), slow tests and browser tests (Playwright)
+├── tools/                # Local server and test helpers
+├── docs/                 # Developer notes, see docs/testing.md
+└── LICENSE
 ```
+
+The scripts are plain scripts, not modules, so the page also works when opened straight from disk. Each one defines a single global, such as `Jwt` or `Claims`. Everything except `app.js` has no access to the page, so it can be tested in Node.
 
 ## Getting started
 

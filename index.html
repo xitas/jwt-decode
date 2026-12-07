@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
   <main class="app">
@@ -88,6 +88,25 @@
     </footer>
   </main>
 
-  <script src="script.js" defer></script>
+  <!--
+    Plain scripts, not modules, so the page also works from file://.
+    Each one defines a single global, and defer runs them in this order:
+      1. base64url.js  B64        Base64URL and UserError
+      2. jwt.js        Jwt        split and decode a token          (needs B64)
+      3. claims.js     Claims     claim names, times, expiry
+      4. checks.js     Checks     warnings about risky tokens       (needs Claims)
+      5. keys.js       Keys       supported algorithms, PEM keys    (needs B64)
+      6. highlight.js  Highlight  escaped JSON highlighting
+      7. verify.js     Verify     Web Crypto signature checks       (needs B64, Keys)
+      8. app.js        (none)     the page UI                       (needs all of the above)
+  -->
+  <script src="assets/js/base64url.js" defer></script>
+  <script src="assets/js/jwt.js" defer></script>
+  <script src="assets/js/claims.js" defer></script>
+  <script src="assets/js/checks.js" defer></script>
+  <script src="assets/js/keys.js" defer></script>
+  <script src="assets/js/highlight.js" defer></script>
+  <script src="assets/js/verify.js" defer></script>
+  <script src="assets/js/app.js" defer></script>
 </body>
 </html>

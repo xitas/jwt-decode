@@ -1,0 +1,268 @@
+/*
+ * The page UI: reads the inputs, shows the results and wires up the buttons.
+ * All decoding, checks and signature work is done by the other scripts.
+ * No global. Needs: B64, Jwt, Claims, Checks, Keys, Highlight, Verify.
+ */
+(function () {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const UserError = B64.UserError;
+  const isNum = Claims.isNum;
+  const timeInfo = Claims.timeInfo;
+  const timeStatus = Claims.timeStatus;
+
+  const el = {
+    token: $('token'), parts: $('parts'), status: $('status'), warnings: $('warnings'),
+    btnSample: $('btnSample'), btnClear: $('btnClear'),
+    headerOut: $('headerOut').querySelector('code'), payloadOut: $('payloadOut').querySelector('code'), sigOut: $('sigOut').querySelector('code'),
+    sigMeta: $('sigMeta'), claimsPane: $('claimsPane'), claims: $('claims'),
+    copyHeader: $('copyHeader'), copyPayload: $('copyPayload'),
+    key: $('key'), keyLabel: $('keyLabel'), keyHint: $('keyHint'), b64: $('b64'), b64row: $('b64row'),
+    verifyAlg: $('verifyAlg'), verifyResult: $('verifyResult')
+  };
+
+  /* ---------- Rendering ---------- */
+  function placeholder(node, text) {
+    node.innerHTML = '';
+    const span = document.createElement('span');
+    span.className = 'placeholder';
+    span.textContent = text;
+    node.appendChild(span);
+  }
+
+  function setStatus(state, pill, text) {
+    el.status.dataset.state = state;
+    el.status.innerHTML = '<span class="pill"></span><span class="msg"></span>';
+    el.status.querySelector('.pill').textContent = pill;
+    el.status.querySelector('.msg').textContent = text;
+  }
+
+  function renderParts(parts) {
+    el.parts.innerHTML = '';
+    const cls = ['h', 'p', 'g'];
+    parts.forEach((p, i) => {
+      const span = document.createElement('span');
+      span.className = cls[i];
+      span.textContent = p;
+      el.parts.appendChild(span);
+      if (i < 2) {
+        const dot = document.createElement('span');
+        dot.className = 'dot';
+        dot.textContent = '.';
+        el.parts.appendChild(dot);
+      }
+    });
+    el.parts.hidden = false;
+  }
+
+  function renderClaims(payload) {
+    el.claims.innerHTML = '';
+    let count = 0;
+    Claims.NAMES.forEach(([key, label]) => {
+      if (!(key in payload)) return;
+      count++;
+      const v = payload[key];
+      const dt = document.createElement('dt');
+      dt.textContent = label;
+      const code = document.createElement('code');
+      code.textContent = key;
+      dt.appendChild(code);
+
+      const dd = document.createElement('dd');
+      if (['exp', 'nbf', 'iat'].includes(key) && isNum(v) && timeInfo(v)) {
+        const info = timeInfo(v);
+        dd.appendChild(document.createTextNode(info.local));
+        if (key === 'exp' || key === 'nbf') {
+          const st = timeStatus(payload);
+          if (key === 'exp' && st === 'expired') dd.appendChild(tag('Expired', 'bad'));
+          else if (key === 'nbf' && st === 'notyet') dd.appendChild(tag('Not active yet', 'wait'));
+        }
+        const sub = document.createElement('span');
+        sub.className = 'sub';
+        sub.textContent = info.utc + ' · ' + info.rel;
+        dd.appendChild(sub);
+      } else {
+        dd.textContent = Array.isArray(v) ? v.join(', ') : (typeof v === 'object' ? JSON.stringify(v) : String(v));
+      }
+      el.claims.append(dt, dd);
+    });
+    el.claimsPane.hidden = count === 0;
+  }
+
+  function tag(text, kind) {
+    const s = document.createElement('span');
+    s.className = 'tag ' + (kind || '');
+    s.textContent = text;
+    return s;
+  }
+
+  function renderWarnings(list) {
+    el.warnings.innerHTML = '';
+    list.forEach((w) => {
+      const li = document.createElement('li');
+      li.textContent = w;
+      el.warnings.appendChild(li);
+    });
+    el.warnings.hidden = list.length === 0;
+  }
+
+  function renderStatus(d) {
+    const st = timeStatus(d.payload);
+    const p = d.payload;
+    if (st === 'expired') {
+      const info = timeInfo(p.exp);
+      setStatus('warn', 'Expired', 'This token expired ' + (info ? info.rel + ' (' + info.local + ')' : '') + '. The signature is not checked unless you enter a key.');
+    } else if (st === 'notyet') {
+      const info = timeInfo(p.nbf);
+      setStatus('warn', 'Not active yet', 'This token becomes valid ' + (info ? info.rel + ' (' + info.local + ')' : '') + '.');
+    } else if (isNum(p.exp) && timeInfo(p.exp)) {
+      setStatus('ok', 'Decoded', 'The token is well formed and expires ' + timeInfo(p.exp).rel + '. The signature is not checked unless you enter a key.');
+    } else {
+      setStatus('ok', 'Decoded', 'The token is well formed. The signature is not checked unless you enter a key.');
+    }
+  }
+
+  /* ---------- State ---------- */
+  let cur = null;      // last successfully decoded token
+  let headerText = '';
+  let payloadText = '';
+
+  function update() {
+    const d = Jwt.decode(el.token.value);
+
+    if (d.empty) {
+      cur = null;
+      el.parts.hidden = true;
+      renderWarnings([]);
+      setStatus('empty', 'Ready', 'Paste a token on the left to begin.');
+      placeholder(el.headerOut, 'The decoded header appears here.');
+      placeholder(el.payloadOut, 'The decoded payload appears here.');
+      placeholder(el.sigOut, 'The signature appears here.');
+      el.sigMeta.textContent = '';
+      el.claimsPane.hidden = true;
+      headerText = payloadText = '';
+      updateKeyUi();
+      verify();
+      return;
+    }
+
+    if (d.error) {
+      cur = null;
+      el.parts.hidden = true;
+      renderWarnings([]);
+      setStatus('invalid', 'Invalid', d.error);
+      placeholder(el.headerOut, 'Fix the token to see the header.');
+      placeholder(el.payloadOut, 'Fix the token to see the payload.');
+      placeholder(el.sigOut, '');
+      el.sigMeta.textContent = '';
+      el.claimsPane.hidden = true;
+      headerText = payloadText = '';
+      updateKeyUi();
+      verify();
+      return;
+    }
+
+    cur = d;
+    headerText = JSON.stringify(d.header, null, 2);
+    payloadText = JSON.stringify(d.payload, null, 2);
+    el.headerOut.innerHTML = Highlight.json(headerText);
+    el.payloadOut.innerHTML = Highlight.json(payloadText);
+
+    if (d.parts[2]) {
+      el.sigOut.textContent = d.parts[2];
+      el.sigMeta.textContent = B64.toBytes(d.parts[2]).length + ' bytes';
+    } else {
+      placeholder(el.sigOut, 'This token has no signature.');
+      el.sigMeta.textContent = 'empty';
+    }
+
+    renderParts(d.parts);
+    renderClaims(d.payload);
+    renderWarnings(Checks.warnings(d));
+    renderStatus(d);
+    updateKeyUi();
+    verify();
+  }
+
+  /* Refresh the "expires in" wording as time passes. */
+  setInterval(() => {
+    if (!cur) return;
+    renderClaims(cur.payload);
+    renderStatus(cur);
+  }, 30000);
+
+  /* ---------- Signature check ---------- */
+  function updateKeyUi() {
+    const alg = cur && typeof cur.header.alg === 'string' ? cur.header.alg : '';
+    const m = Keys.ALG.exec(alg);
+    el.verifyAlg.textContent = alg ? 'alg: ' + alg : '';
+    const isHmac = !m || m[1] === 'HS';
+    el.keyLabel.textContent = isHmac ? 'Secret' : 'Public key (PEM)';
+    el.key.placeholder = isHmac ? 'Enter the secret used to sign the token' : '-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----';
+    el.b64row.hidden = !(m && m[1] === 'HS');
+    el.keyHint.textContent = isHmac
+      ? 'The secret is used exactly as typed, including spaces.'
+      : 'Paste the public key, never the private key. Use the "BEGIN PUBLIC KEY" format.';
+  }
+
+  function setVerify(state, text) {
+    el.verifyResult.dataset.state = state;
+    el.verifyResult.textContent = text;
+  }
+
+  /* Only the latest check may show its result, in case an older one finishes later. */
+  let verifyRun = 0;
+  async function verify() {
+    const run = ++verifyRun;
+    if (!cur) { setVerify('idle', 'Decode a token first, then enter a key to check the signature.'); return; }
+    if (!el.key.value.trim()) { setVerify('idle', 'Enter a key to check the signature.'); return; }
+    try {
+      const ok = await Verify.checkSignature(cur, el.key.value, el.b64.checked);
+      if (run !== verifyRun) return;
+      setVerify(ok ? 'ok' : 'bad', ok ? 'Signature verified. The token was signed with this key and has not been changed.' : 'Invalid signature. The key does not match, or the token was changed.');
+    } catch (e) {
+      if (run !== verifyRun) return;
+      setVerify('info', e instanceof UserError ? e.message : 'The signature could not be checked.');
+    }
+  }
+
+  /* ---------- Sample ---------- */
+  async function loadSample() {
+    el.token.value = await Verify.makeSample();
+    el.key.value = Verify.SAMPLE_SECRET;
+    el.b64.checked = false;
+    update();
+  }
+
+  /* ---------- Copy ---------- */
+  function copyText(btn, text, node) {
+    if (!text) return;
+    const label = btn.textContent;
+    const done = () => { btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = label; }, 1500); };
+    /* Without clipboard access, select the text so the user can copy it by hand. */
+    const fallback = () => {
+      const r = document.createRange();
+      r.selectNodeContents(node);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+      btn.textContent = 'Press Ctrl/Cmd + C';
+      setTimeout(() => { btn.textContent = label; }, 2500);
+    };
+    try { navigator.clipboard.writeText(text).then(done, fallback); } catch (e) { fallback(); }
+  }
+
+  /* ---------- Events ---------- */
+  let timer = null;
+  el.token.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(update, 150); });
+  el.key.addEventListener('input', () => { clearTimeout(el.key._t); el.key._t = setTimeout(verify, 200); });
+  el.b64.addEventListener('change', verify);
+  el.btnSample.addEventListener('click', loadSample);
+  el.btnClear.addEventListener('click', () => { el.token.value = ''; el.key.value = ''; update(); el.token.focus(); });
+  el.copyHeader.addEventListener('click', () => copyText(el.copyHeader, headerText, el.headerOut));
+  el.copyPayload.addEventListener('click', () => copyText(el.copyPayload, payloadText, el.payloadOut));
+
+  /* ---------- Start ---------- */
+  loadSample();
+})();
