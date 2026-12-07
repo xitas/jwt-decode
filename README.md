@@ -15,7 +15,7 @@ A JSON Web Token decoder built with plain HTML, CSS and JavaScript. Paste a toke
 - **Helpful errors:** wrong number of parts, bad Base64URL, invalid JSON, and encrypted (JWE) tokens
 - **Copy** the decoded header or payload
 - Accepts a pasted `Bearer ` prefix and tokens split over several lines
-- **Light and dark** themes that follow your system setting
+- **Light and dark** themes: follow your system setting, or pick one with the switch at the top
 
 ## Project structure
 
@@ -32,6 +32,7 @@ A JSON Web Token decoder built with plain HTML, CSS and JavaScript. Paste a toke
 │       ├── keys.js       # Keys: supported algorithms and reading PEM public keys
 │       ├── highlight.js  # Highlight: escaped JSON syntax highlighting
 │       ├── verify.js     # Verify: signature checks and the sample token (Web Crypto)
+│       ├── theme.js      # Theme: the System / Light / Dark switch
 │       └── app.js        # The page UI
 ├── tests/                # Unit tests (Node), slow tests and browser tests (Playwright)
 ├── tools/                # Local server and test helpers
@@ -89,7 +90,8 @@ Known bugs are recorded as tests that are expected to fail: `todo` tests in `tes
 - A JWT has three Base64URL parts separated by dots: `header.payload.signature`. The page decodes the first two and parses them as JSON.
 - Signatures are checked with the browser's built-in Web Crypto API (`crypto.subtle`). No library is used.
 - `ES` signatures are in the raw format JWTs use, which Web Crypto accepts directly.
-- The token and key are only kept in memory while the page is open. Nothing is saved or sent.
+- The token and key are only kept in memory while the page is open. They are never saved or sent. The only thing the page stores is your theme choice, in your browser's local storage.
+- The page makes no requests to other sites. It uses your system's fonts.
 
 ## Notes
 

@@ -10,13 +10,17 @@ const vm = require('vm');
 const { JS } = require('./helpers.js');
 
 const ROOT = path.join(JS, '..', '..');
+// [file, global, pure]: pure files have no DOM access and run in Node.
 const ORDER = [
-  ['base64url.js', 'B64'], ['jwt.js', 'Jwt'], ['claims.js', 'Claims'], ['checks.js', 'Checks'],
-  ['keys.js', 'Keys'], ['highlight.js', 'Highlight'], ['verify.js', 'Verify'], ['app.js', null]
+  ['base64url.js', 'B64', true], ['jwt.js', 'Jwt', true], ['claims.js', 'Claims', true], ['checks.js', 'Checks', true],
+  ['keys.js', 'Keys', true], ['highlight.js', 'Highlight', true], ['verify.js', 'Verify', true],
+  ['theme.js', 'Theme', false], ['app.js', null, false]
 ];
+const PURE = ORDER.filter(([, , pure]) => pure);
+const HTML = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 
 test('index.html loads every script in order with defer, with relative paths', () => {
-  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const html = HTML;
   const tags = [...html.matchAll(/<script\b([^>]*)><\/script>/g)].map((m) => m[1]);
   assert.deepStrictEqual(tags.map((t) => /src="([^"]+)"/.exec(t)[1]), ORDER.map(([f]) => 'assets/js/' + f));
   for (const t of tags) {
@@ -32,7 +36,7 @@ test('pure scripts each add exactly one global when run as classic scripts', () 
   const base = { atob, btoa, TextEncoder, TextDecoder, crypto, console };
   const ctx = vm.createContext({ ...base });
   const seen = new Set(Object.keys(ctx));
-  for (const [file, name] of ORDER.filter(([, n]) => n)) {
+  for (const [file, name] of PURE) {
     vm.runInContext(fs.readFileSync(path.join(JS, file), 'utf8'), ctx, { filename: file });
     const added = Object.keys(ctx).filter((k) => !seen.has(k));
     assert.deepStrictEqual(added, [name], file);
@@ -42,7 +46,7 @@ test('pure scripts each add exactly one global when run as classic scripts', () 
 });
 
 test('the page links nothing outside the site', () => {
-  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const html = HTML;
   const urls = [...html.matchAll(/\s(?:href|src)="([^"]+)"/g)].map((m) => m[1]);
   assert.ok(urls.length > 0);
   for (const u of urls) assert.doesNotMatch(u, /^(https?:)?\/\//, u);
@@ -51,10 +55,28 @@ test('the page links nothing outside the site', () => {
 });
 
 test('pure scripts do not touch the DOM or storage', () => {
-  for (const [file, name] of ORDER.filter(([, n]) => n)) {
+  for (const [file, name] of PURE) {
     const src = fs.readFileSync(path.join(JS, file), 'utf8');
     assert.doesNotMatch(src, /\b(document|window|localStorage|sessionStorage|fetch|XMLHttpRequest)\b/, name);
   }
+});
+
+test('only the theme choice is ever stored, under the key "theme"', () => {
+  const sources = ORDER.map(([f]) => [f, fs.readFileSync(path.join(JS, f), 'utf8')]).concat([['index.html', HTML]]);
+  for (const [file, src] of sources) {
+    assert.doesNotMatch(src, /sessionStorage|indexedDB|document\.cookie|caches\./, file);
+    const uses = src.match(/localStorage\.\w+\([^)]*\)/g) || [];
+    if (file !== 'theme.js' && file !== 'index.html') assert.deepStrictEqual(uses, [], file);
+    for (const u of uses) assert.match(u, /^localStorage\.(getItem|setItem|removeItem)\(KEY|^localStorage\.getItem\('theme'\)/, file + ': ' + u);
+  }
+});
+
+test('the theme is set by an inline script before the stylesheet loads', () => {
+  const head = HTML.slice(0, HTML.indexOf('</head>'));
+  const script = head.indexOf('<script>');
+  assert.ok(script > 0 && script < head.indexOf('<link rel="stylesheet"'));
+  assert.match(head.slice(script), /setAttribute\('data-theme', t\)/);
+  assert.match(fs.readFileSync(path.join(JS, 'theme.js'), 'utf8'), /const KEY = 'theme';/);
 });
 
 test('only verify.js uses Web Crypto, and nothing uses alert, confirm or prompt', () => {

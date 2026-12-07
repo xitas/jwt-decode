@@ -32,28 +32,27 @@
   --font-code: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Cascadia Mono", "Liberation Mono", monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --bg: #1c1c1c;
-    --surface: #272727;
-    --surface-2: #303030;
-    --fg: #e8e8e8;
-    --muted: #a3a3a3;
-    --line: #3a3a3a;
-    --line-strong: #808080;
-    --solid: #e8e8e8;
-    --solid-fg: #1c1c1c;
-    --focus: #e8e8e8;
-    --t-head: #e8a878;
-    --t-pay: #c8a8ec;
-    --t-sig: #8fbcec;
-    --syn-key: #8fbcec;
-    --syn-str: #7ccfc4;
-    --syn-num: #e3b07c;
-    --syn-bool: #c8a8ec;
-    --syn-null: #9c9c9c;
-  }
+/* Set by the inline script in index.html and by assets/js/theme.js. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1c1c1c;
+  --surface: #272727;
+  --surface-2: #303030;
+  --fg: #e8e8e8;
+  --muted: #a3a3a3;
+  --line: #3a3a3a;
+  --line-strong: #808080;
+  --solid: #e8e8e8;
+  --solid-fg: #1c1c1c;
+  --focus: #e8e8e8;
+  --t-head: #e8a878;
+  --t-pay: #c8a8ec;
+  --t-sig: #8fbcec;
+  --syn-key: #8fbcec;
+  --syn-str: #7ccfc4;
+  --syn-num: #e3b07c;
+  --syn-bool: #c8a8ec;
+  --syn-null: #9c9c9c;
 }
 
 /* Icons for messages: told apart by symbol and wording, not by color. Screen readers skip them. */
@@ -83,7 +82,15 @@ body {
 
 .app { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
 
+.top-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .top h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
+
+/* Theme switch: three icon buttons, the active one solid. */
+.theme-switch { display: inline-flex; flex: none; border: 1px solid var(--line-strong); border-radius: 8px; padding: 2px; gap: 2px; background: var(--surface); }
+.theme-switch button { width: 32px; height: 28px; padding: 0; border: 0; border-radius: 6px; display: inline-grid; place-items: center; color: var(--muted); background: transparent; }
+.theme-switch button:hover { color: var(--fg); background: var(--surface-2); }
+.theme-switch button[aria-pressed="true"] { color: var(--solid-fg); background: var(--solid); }
+.theme-switch svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .top p { margin: 2px 0 0; color: var(--muted); max-width: 68ch; }
 
 /* Status */
