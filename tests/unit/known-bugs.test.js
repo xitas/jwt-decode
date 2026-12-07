@@ -43,11 +43,6 @@ test('duplicate keys in the header or payload are warned about',
     }
   });
 
-test('just "Bearer" shows the empty state',
-  { todo: 'the input is trimmed before the prefix is removed, so it reads as a one-part token' }, () => {
-    for (const s of ['Bearer', 'Bearer ', ' bearer\n']) assert.deepStrictEqual(Jwt.decode(s), { empty: true }, JSON.stringify(s));
-  });
-
 test('relative times round down, so they never sound later than they are',
   { todo: 'Math.round makes 2.5 hours "in 3 hours" and 59 minutes 59 seconds "in 60 minutes"' }, () => {
     const r = (sec) => Claims.relative(NOW + sec * 1000, NOW);

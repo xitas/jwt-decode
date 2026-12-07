@@ -29,7 +29,8 @@ var Jwt = (function (B64) {
    * A pasted "Bearer " prefix and line breaks are removed first.
    */
   function decode(raw) {
-    const t = raw.trim().replace(/^bearer\s+/i, '').replace(/\s+/g, '');
+    // "Bearer" on its own counts too, so pasting just the prefix shows the empty state.
+    const t = raw.trim().replace(/^bearer(?:\s+|$)/i, '').replace(/\s+/g, '');
     if (!t) return { empty: true };
     const parts = t.split('.');
     if (parts.length === 5) return { error: 'This looks like an encrypted token (JWE) with five parts. Only signed tokens (JWS) with three parts can be decoded here.' };

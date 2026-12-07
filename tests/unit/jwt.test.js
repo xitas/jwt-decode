@@ -101,6 +101,11 @@ test('empty and whitespace-only input is empty, not an error', () => {
   for (const s of ['', ' ', '\n\t\r ', ' ']) assert.deepStrictEqual(Jwt.decode(s), { empty: true }, JSON.stringify(s));
 });
 
+test('just "Bearer" is empty too, but a word that starts with it is not a prefix', () => {
+  for (const s of ['Bearer', 'Bearer ', ' bearer\n', 'BEARER\t']) assert.deepStrictEqual(Jwt.decode(s), { empty: true }, JSON.stringify(s));
+  assert.strictEqual(Jwt.decode('Bearerx').error, 'A JWT has 3 parts separated by dots, but this has 1.');
+});
+
 test('parsePart and isObject', () => {
   assert.deepStrictEqual(Jwt.parsePart(enc('{"a":[1]}'), 'header'), { a: [1] });
   assert.throws(() => Jwt.parsePart('!', 'thing'), { message: 'The thing is not valid Base64URL text.' });
