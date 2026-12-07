@@ -83,7 +83,7 @@ npm run test:slow                         # fuzzing and every key type against e
 npm run test:browser                      # Chromium and Firefox, over http and file://
 ```
 
-Known bugs are recorded as tests that are expected to fail: `todo` tests in `tests/unit/known-bugs.test.js` and `test.fail()` in `tests/browser/known-bugs.spec.js`. They are reported but do not fail the run. GitHub Actions runs every suite on each push and pull request (`.github/workflows/test.yml`). See [docs/testing.md](docs/testing.md) for the fixtures, the recorded baseline and how to compare two versions of the page.
+Known bugs are recorded as tests that are expected to fail: `todo` tests in `tests/unit/known-bugs.test.js`, or `test.fail()` in a browser test. They are reported but do not fail the run. GitHub Actions runs every suite on each push and pull request (`.github/workflows/test.yml`). See [docs/testing.md](docs/testing.md) for the fixtures, the recorded baseline and how to compare two versions of the page.
 
 ## How it works
 

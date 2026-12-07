@@ -167,10 +167,28 @@ pre .placeholder { color: var(--muted); font-family: var(--font-ui); font-size: 
   font-family: var(--font-code); font-size: 12.5px; line-height: 1.6; word-break: break-all; overflow-wrap: anywhere;
   max-height: 140px; overflow: auto;
 }
-.parts .h { color: var(--t-head); }
-.parts .p { color: var(--t-pay); }
-.parts .g { color: var(--t-sig); }
 .parts .dot { color: var(--muted); }
+
+/* Each part has its own underline style as well as its color, so they differ without color too. */
+.h, .p, .g { text-decoration-line: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.h { color: var(--t-head); text-decoration-style: solid; }
+.p { color: var(--t-pay); text-decoration-style: dashed; }
+.g { color: var(--t-sig); text-decoration-style: dotted; text-decoration-thickness: 2px; }
+.title.hdr, .title.pay, .title.sig { text-decoration-line: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+.title.hdr { text-decoration-color: var(--t-head); text-decoration-style: solid; }
+.title.pay { text-decoration-color: var(--t-pay); text-decoration-style: dashed; }
+.title.sig { text-decoration-color: var(--t-sig); text-decoration-style: dotted; text-decoration-thickness: 2px; }
+.parts-legend {
+  margin: 0; padding: 0 12px 10px; display: flex; flex-wrap: wrap; gap: 4px 16px;
+  font-size: 12px; font-family: var(--font-ui);
+}
+.parts[hidden] + .parts-legend { display: none; }
+
+/* Read by screen readers, not shown or copied. */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; user-select: none;
+}
 
 /* Verify */
 .verify { padding: 12px; display: flex; flex-direction: column; gap: 10px; }

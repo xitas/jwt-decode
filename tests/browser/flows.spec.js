@@ -29,6 +29,13 @@ test('paste and decode: header, payload, claims, parts and signature', async ({ 
   await expect(page.locator('#parts span.h')).toHaveText(c.token.split('.')[0]);
   await expect(page.locator('#parts span.g')).toHaveText(c.token.split('.')[2]);
   await expect(page.locator('#sigOut')).toHaveText(c.token.split('.')[2]);
+  // The parts differ by more than color: underline style, a legend, and names for screen readers.
+  const styles = await page.evaluate(() => ['h', 'p', 'g'].map((k) => getComputedStyle(document.querySelector('#parts span.' + k)).textDecorationStyle));
+  expect(new Set(styles).size).toBe(3);
+  await expect(page.locator('.parts-legend')).toBeVisible();
+  await expect(page.locator('.parts-legend')).toHaveText('Header Payload Signature');
+  await expect(page.locator('#parts .sr-only')).toHaveText(['Header: ', 'Payload: ', 'Signature: ']);
+  expect(await page.locator('#parts').evaluate((el) => el.textContent.startsWith('Header: ' + el.querySelector('.h').textContent))).toBe(true);
   await expect(page.locator('#sigMeta')).toHaveText('256 bytes');
   // Each <dt> is the label followed by the claim name in <code>.
   await expect(page.locator('#claims dt')).toHaveText(['Issueriss', 'Subjectsub', 'Audienceaud', 'Expiresexp', 'Not valid beforenbf', 'Issued atiat', 'Token IDjti']);

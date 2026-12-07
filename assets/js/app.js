@@ -38,10 +38,19 @@
     el.status.querySelector('.msg').textContent = text;
   }
 
+  /*
+   * The three parts differ by color and by underline style (see the legend).
+   * A hidden label before each part names it for screen readers.
+   */
   function renderParts(parts) {
     el.parts.innerHTML = '';
     const cls = ['h', 'p', 'g'];
+    const names = ['Header: ', 'Payload: ', 'Signature: '];
     parts.forEach((p, i) => {
+      const name = document.createElement('span');
+      name.className = 'sr-only';
+      name.textContent = names[i];
+      el.parts.appendChild(name);
       const span = document.createElement('span');
       span.className = cls[i];
       span.textContent = p;
