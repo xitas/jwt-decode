@@ -10,11 +10,9 @@ const { load } = require('./helpers.js');
 const { jwt } = require('../fixtures/cases.js');
 const Jwt = load('jwt.js');
 const Checks = load('checks.js');
-const Claims = load('claims.js');
 const Verify = load('verify.js');
 
 const enc = (s) => Buffer.from(s).toString('base64url');
-const NOW = Date.UTC(2026, 5, 1, 12, 0, 0);
 
 test('a secret in standard Base64 (+, / or =) is accepted when "Base64URL encoded" is ticked',
   { todo: 'standard Base64 secrets are rejected as not valid Base64URL' }, async () => {
@@ -41,15 +39,6 @@ test('duplicate keys in the header or payload are warned about',
       const d = Jwt.decode(enc(header) + '.' + enc(payload) + '.');
       assert.ok(Checks.warnings(d).some((w) => /duplicate|more than once/i.test(w)), header + ' ' + payload);
     }
-  });
-
-test('relative times round down, so they never sound later than they are',
-  { todo: 'Math.round makes 2.5 hours "in 3 hours" and 59 minutes 59 seconds "in 60 minutes"' }, () => {
-    const r = (sec) => Claims.relative(NOW + sec * 1000, NOW);
-    assert.strictEqual(r(2.5 * 3600), 'in 2 hours');
-    assert.strictEqual(r(3599), 'in 59 minutes');
-    assert.strictEqual(r(59.6), 'in 59 seconds');
-    assert.strictEqual(r(-(23.6 * 3600)), '23 hours ago');
   });
 
 test('a quick check that the todo inputs really are what they claim', () => {

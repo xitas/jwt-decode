@@ -35,16 +35,38 @@ test('relative: each unit, singular and plural, future and past', () => {
   assert.strictEqual(r(-800 * DAY), '2 years ago');
 });
 
-test('relative: unit boundaries', () => {
-  assert.strictEqual(r(59), 'in 59 seconds');
+test('relative: never rounds up, at every unit boundary', () => {
+  assert.strictEqual(r(59.9), 'in 59 seconds');
   assert.strictEqual(r(MIN), 'in 1 minute');
-  assert.strictEqual(r(HOUR - 1), 'in 60 minutes'); // rounds up to 60 (known bug, recorded as a todo)
+  assert.strictEqual(r(2 * MIN - 1), 'in 1 minute');
+  assert.strictEqual(r(HOUR - 1), 'in 59 minutes');
   assert.strictEqual(r(HOUR), 'in 1 hour');
+  assert.strictEqual(r(DAY - 1), 'in 23 hours 59 minutes');
   assert.strictEqual(r(DAY), 'in 1 day');
-  assert.strictEqual(r(60 * DAY - 1), 'in 60 days');
+  assert.strictEqual(r(7 * DAY - 1), 'in 6 days 23 hours');
+  assert.strictEqual(r(7 * DAY), 'in 7 days');
+  assert.strictEqual(r(60 * DAY - 1), 'in 59 days');
   assert.strictEqual(r(60 * DAY), 'in 2 months');
   assert.strictEqual(r(730 * DAY - 1), 'in 24 months');
   assert.strictEqual(r(730 * DAY), 'in 2 years');
+  assert.strictEqual(r(-(23.6 * HOUR)), '23 hours 36 minutes ago');
+});
+
+test('relative: two units where the second one matters', () => {
+  assert.strictEqual(r(2.5 * HOUR), 'in 2 hours 30 minutes');
+  assert.strictEqual(r(2 * HOUR + 59), 'in 2 hours');
+  assert.strictEqual(r(HOUR + MIN), 'in 1 hour 1 minute');
+  assert.strictEqual(r(-(DAY + 5 * HOUR)), '1 day 5 hours ago');
+  assert.strictEqual(r(3 * DAY + 30 * MIN), 'in 3 days');
+  assert.strictEqual(r(10 * DAY + 5 * HOUR), 'in 10 days');
+});
+
+test('relative: counts from the current whole second', () => {
+  // A token made during this second that expires in an hour says "in 1 hour".
+  const madeAt = Math.floor((NOW + 400) / 1000);
+  assert.strictEqual(Claims.relative((madeAt + HOUR) * 1000, NOW + 999), 'in 1 hour');
+  assert.strictEqual(Claims.relative((madeAt + HOUR) * 1000, NOW + 1000), 'in 59 minutes');
+  assert.strictEqual(Claims.relative(madeAt * 1000, NOW + 999), 'just now');
 });
 
 test('relative: uses the current time when no clock is passed', (t) => {

@@ -13,19 +13,35 @@ var Claims = (function () {
     ['exp', 'Expires'], ['nbf', 'Not valid before'], ['iat', 'Issued at'], ['jti', 'Token ID']
   ];
 
-  /* now (milliseconds) defaults to the current time; tests pass a fixed clock. */
+  const MIN = 60;
+  const HOUR = 3600;
+  const DAY = 86400;
+  const unit = (n, name) => n + ' ' + name + (n === 1 ? '' : 's');
+  const two = (a, aName, b, bName) => unit(a, aName) + (b ? ' ' + unit(b, bName) : '');
+
+  /*
+   * "in 2 hours 30 minutes" or "3 days ago". Every unit is rounded down, so a
+   * time never sounds later (or longer ago) than it is. Two units are shown
+   * where the second one matters: hours with minutes, and days with hours
+   * under a week. Months are 30 days and years 365.
+   *
+   * JWT times are whole seconds, so `now` (milliseconds, defaulting to the
+   * current time; tests pass a fixed clock) is counted to the whole second.
+   * A token that expires in an hour therefore says "in 1 hour", not
+   * "in 59 minutes", during its first second.
+   */
   function relative(ms, now = Date.now()) {
-    const diff = ms - now;
-    const abs = Math.abs(diff) / 1000;
-    if (abs < 1) return 'just now';
-    let n; let u;
-    if (abs < 60) { n = Math.round(abs); u = 'second'; }
-    else if (abs < 3600) { n = Math.round(abs / 60); u = 'minute'; }
-    else if (abs < 86400) { n = Math.round(abs / 3600); u = 'hour'; }
-    else if (abs < 86400 * 60) { n = Math.round(abs / 86400); u = 'day'; }
-    else if (abs < 86400 * 730) { n = Math.round(abs / 86400 / 30.44); u = 'month'; }
-    else { n = Math.round(abs / 86400 / 365.25); u = 'year'; }
-    const text = n + ' ' + u + (n === 1 ? '' : 's');
+    const diff = ms / 1000 - Math.floor(now / 1000);
+    const s = Math.floor(Math.abs(diff));
+    if (s < 1) return 'just now';
+    let text;
+    if (s < MIN) text = unit(s, 'second');
+    else if (s < HOUR) text = unit(Math.floor(s / MIN), 'minute');
+    else if (s < DAY) text = two(Math.floor(s / HOUR), 'hour', Math.floor((s % HOUR) / MIN), 'minute');
+    else if (s < 7 * DAY) text = two(Math.floor(s / DAY), 'day', Math.floor((s % DAY) / HOUR), 'hour');
+    else if (s < 60 * DAY) text = unit(Math.floor(s / DAY), 'day');
+    else if (s < 730 * DAY) text = unit(Math.floor(s / (30 * DAY)), 'month');
+    else text = unit(Math.floor(s / (365 * DAY)), 'year');
     return diff >= 0 ? 'in ' + text : text + ' ago';
   }
 
