@@ -312,7 +312,7 @@
     el.encodingRow.hidden = !(cur && isHmac);
     el.keyHint.textContent = isHmac
       ? 'As text, the secret is used exactly as typed, including spaces. An oct JWK works too.'
-      : 'Paste the public key, never the private key: a "BEGIN PUBLIC KEY" PEM or a JWK.';
+      : 'Paste the public key, never the private key: a PEM public key or certificate, a JWK, or a key set (JWKS).';
   }
 
   function setVerify(state, text) {
@@ -330,26 +330,57 @@
   }
 
   /*
-   * What was understood from the key box, under it. Nothing is shown when
-   * the key can't be read: the verify result explains why.
+   * What was understood from the key box, under it: the key type, its size
+   * or curve, where it came from, and its JWK thumbprint (RFC 7638), which
+   * helps match a kid. For a key set, one line per key that fits. Nothing is
+   * shown when the key can't be read: the verify result explains why.
+   * Thumbprints are filled in when ready; a newer call wins.
    */
+  let detailsRun = 0;
   function renderKeyDetails() {
-    const lines = [];
-    if (cur && keyKind() === 'public' && el.key.value.trim()) {
-      try {
-        const read = Keys.readKey(el.key.value, cur.header.alg, cur.header.kid);
-        for (const k of read.keys) if (k.cert) lines.push(Keys.certificateSummary(k.cert));
-      } catch (e) {
-        if (!(e instanceof UserError)) throw e;
-      }
-    }
+    const run = ++detailsRun;
     el.keyDetails.innerHTML = '';
-    for (const text of lines) {
-      const p = document.createElement('p');
-      p.textContent = text;
-      el.keyDetails.appendChild(p);
+    el.keyDetails.hidden = true;
+    const kind = keyKind();
+    if (!cur || !el.key.value.trim() || (kind !== 'public' && kind !== 'secret')) return;
+    let read;
+    try {
+      read = kind === 'secret' && !Keys.isSecretJwk(el.key.value)
+        ? { source: 'text', keys: [{ secret: Keys.secretBytes(el.key.value, el.encoding.value) }] }
+        : Keys.readKey(el.key.value, cur.header.alg, cur.header.kid);
+    } catch (e) {
+      if (e instanceof UserError) return;
+      throw e;
     }
-    el.keyDetails.hidden = !lines.length;
+    const line = (...parts) => {
+      const p = document.createElement('p');
+      p.append(...parts);
+      el.keyDetails.appendChild(p);
+      return p;
+    };
+    const set = read.source === 'jwks';
+    if (set) line('Key set (JWKS) with ' + read.total + ' key' + (read.total === 1 ? '' : 's') + '. Used for this token:');
+    read.keys.slice(0, 10).forEach((k) => {
+      const summary = Keys.keySummary(k, set ? '' : read.source);
+      line(set ? k.label.replace(/^the key/, 'The key').replace(/^key/, 'Key') + ': ' + summary + '.' : 'Understood: ' + summary + '.');
+      if (k.cert) line(Keys.certificateSummary(k.cert));
+      const jwk = Keys.publicJwk(k);
+      if (!jwk) return;
+      const value = document.createElement('code');
+      value.className = 'thumbprint';
+      value.dataset.random = '';   // differs for every generated key: masked in recordings
+      value.dataset.pending = '';  // until the hash is ready
+      value.textContent = '...';
+      const p = line('JWK thumbprint (SHA-256): ', value);
+      Verify.thumbprint(jwk).then((t) => {
+        if (run !== detailsRun) return;
+        value.textContent = t || 'not available';
+        delete value.dataset.pending;
+        // A kid is often the thumbprint itself.
+        if (t && t === cur.header.kid) p.append(' This matches the token\'s kid.');
+      });
+    });
+    el.keyDetails.hidden = false;
   }
 
   async function verify() {

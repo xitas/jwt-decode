@@ -22,6 +22,13 @@ var Verify = (function (B64, Keys) {
     return 'Invalid signature. The key does not match, or the token was changed.';
   }
 
+  /* The JWK thumbprint (RFC 7638, SHA-256) of a public JWK, as Base64URL, or null for keys it doesn't cover. */
+  async function thumbprint(jwk) {
+    const input = Keys.thumbprintInput(jwk);
+    if (!input || typeof crypto === 'undefined' || !crypto.subtle) return null;
+    return B64.fromBytes(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(input))));
+  }
+
   /* Resolves to true or false, or rejects with a UserError explaining why it could not check. */
   const NO_EDDSA = "This browser can't check EdDSA signatures";
 
@@ -128,6 +135,13 @@ var Verify = (function (B64, Keys) {
     return 'Invalid signature. The key does not match, or the token was changed.';
   }
 
+  /* The JWK thumbprint (RFC 7638, SHA-256) of a public JWK, as Base64URL, or null for keys it doesn't cover. */
+  async function thumbprint(jwk) {
+    const input = Keys.thumbprintInput(jwk);
+    if (!input || typeof crypto === 'undefined' || !crypto.subtle) return null;
+    return B64.fromBytes(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(input))));
+  }
+
   /* Resolves to true or false, or rejects with a UserError explaining why it could not check. */
   async function checkSignature(d, keyText, encoding) {
     return (await checkDetailed(d, keyText, encoding)).ok;
@@ -207,7 +221,7 @@ var Verify = (function (B64, Keys) {
     }
   }
 
-  return { SAMPLE_KINDS: Object.keys(SAMPLES), ed25519Supported, checkDetailed, resultText, checkSignature, makeSample };
+  return { SAMPLE_KINDS: Object.keys(SAMPLES), ed25519Supported, thumbprint, checkDetailed, resultText, checkSignature, makeSample };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'),
   typeof Keys !== 'undefined' ? Keys : require('./keys.js'));
 

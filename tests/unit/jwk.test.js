@@ -201,3 +201,48 @@ test('the verify box wording for single keys and key sets', () => {
   assert.strictEqual(Verify.resultText({ ok: false, set: true, tried: 2, note: '' }), 'Invalid signature. None of the 2 keys tried matches, or the token was changed.');
   assert.strictEqual(Verify.resultText({ ok: false, set: true, tried: 1, note: '' }), 'Invalid signature. The key does not match, or the token was changed.');
 });
+
+/* ---------- Thumbprints and summaries ---------- */
+
+// RFC 7638, section 3.1.
+const RFC7638_JWK = {
+  kty: 'RSA',
+  n: '0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw',
+  e: 'AQAB',
+  alg: 'RS256',
+  kid: '2011-04-29'
+};
+
+test('thumbprint: RFC 7638\'s example gives its published value', async () => {
+  assert.strictEqual(Keys.thumbprintInput(RFC7638_JWK), '{"e":"AQAB","kty":"RSA","n":"' + RFC7638_JWK.n + '"}');
+  assert.strictEqual(await Verify.thumbprint(RFC7638_JWK), 'NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs');
+});
+
+test('thumbprint: only the required members, in order, for each key type', async () => {
+  assert.strictEqual(Keys.thumbprintInput({ kty: 'EC', y: 'Y', x: 'X', crv: 'P-256', kid: 'k', use: 'sig' }), '{"crv":"P-256","kty":"EC","x":"X","y":"Y"}');
+  assert.strictEqual(Keys.thumbprintInput({ x: 'X', crv: 'Ed25519', kty: 'OKP' }), '{"crv":"Ed25519","kty":"OKP","x":"X"}');
+  assert.strictEqual(Keys.thumbprintInput({ k: 'K', kty: 'oct' }), '{"k":"K","kty":"oct"}');
+  for (const bad of [null, {}, { kty: 'RSA', n: 'n' }, { kty: 'XYZ' }]) assert.strictEqual(Keys.thumbprintInput(bad), null);
+  // The same key gives the same thumbprint whether it came as PEM or JWK, with or without extra members.
+  const fromPem = Keys.publicJwk(Keys.readKey(pubPemText('RSA'), 'RS256').keys[0]);
+  assert.strictEqual(await Verify.thumbprint(fromPem), await Verify.thumbprint({ ...pubJwk('RSA'), kid: 'x', alg: 'RS256' }));
+});
+
+function pubPemText(name) { return PAIRS[name].publicKey.export({ type: 'spki', format: 'pem' }); }
+
+test('keySummary: type, size or curve, and where the key came from', () => {
+  const s = (text, alg) => { const r = Keys.readKey(text, alg); return Keys.keySummary(r.keys[0], r.source); };
+  assert.strictEqual(s(pubPemText('RSA'), 'RS256'), 'RSA public key, 2048 bits, from a PEM (SPKI) public key');
+  assert.strictEqual(s(PAIRS.RSA.publicKey.export({ type: 'pkcs1', format: 'pem' }), 'RS256'), 'RSA public key, 2048 bits, converted from a PKCS#1 RSA public key');
+  assert.strictEqual(s(text(pubJwk('P-384')), 'ES384'), 'EC public key on curve P-384, from a JWK');
+  assert.strictEqual(s(text(pubJwk('Ed25519')), 'EdDSA'), 'Ed25519 public key, from a JWK');
+  assert.strictEqual(Keys.keySummary({ secret: new Uint8Array(32) }), 'HMAC secret, 32 bytes');
+  assert.strictEqual(Keys.keySummary({ secret: new Uint8Array(1) }), 'HMAC secret, 1 byte');
+});
+
+test('publicJwk never carries private fields, and is null for secrets', () => {
+  assert.deepStrictEqual(Keys.publicJwk({ spki: spki('P-256') }), pubJwk('P-256'));
+  assert.deepStrictEqual(Keys.publicJwk({ jwk: { ...pubJwk('RSA'), kid: 'a' }, spki: spki('RSA') }), { ...pubJwk('RSA'), kid: 'a' });
+  assert.deepStrictEqual(Object.keys(Keys.publicJwk({ jwk: { ...privJwk('RSA') }, spki: spki('RSA') })).sort(), ['e', 'kty', 'n']);
+  assert.strictEqual(Keys.publicJwk({ secret: new Uint8Array(32) }), null);
+});

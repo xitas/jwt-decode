@@ -485,7 +485,7 @@ var Keys = (function (B64) {
     if (t.startsWith('{')) {
       let value;
       try { value = JSON.parse(t); } catch (e) { throw new UserError('The key looks like JSON, but it isn\'t valid JSON.'); }
-      if (value && Array.isArray(value.keys)) return { source: 'jwks', ...readKeySet(value, alg, kid) };
+      if (value && Array.isArray(value.keys)) return { source: 'jwks', total: value.keys.length, ...readKeySet(value, alg, kid) };
       const key = readJwk(value, alg);
       return { source: 'jwk', keys: [{ label: 'the key', kid: typeof value.kid === 'string' ? value.kid : undefined, ...key }], note: '' };
     }
@@ -503,6 +503,52 @@ var Keys = (function (B64) {
     } catch (e) {
       return false;
     }
+  }
+
+  /* ---------- Describing keys ---------- */
+
+  /*
+   * The JSON a JWK thumbprint (RFC 7638) hashes: only the required public
+   * members, in lexicographic order, with no spaces. null for other types.
+   */
+  function thumbprintInput(jwk) {
+    const members = { RSA: ['e', 'kty', 'n'], EC: ['crv', 'kty', 'x', 'y'], OKP: ['crv', 'kty', 'x'], oct: ['k', 'kty'] }[jwk && jwk.kty];
+    if (!members || members.some((m) => typeof jwk[m] !== 'string')) return null;
+    return '{' + members.map((m) => JSON.stringify(m) + ':' + JSON.stringify(jwk[m])).join(',') + '}';
+  }
+
+  const SOURCE_TEXT = {
+    pem: 'from a PEM (SPKI) public key',
+    pkcs1: 'converted from a PKCS#1 RSA public key',
+    cert: 'taken from a certificate',
+    jwk: 'from a JWK',
+    jwks: 'from a key set (JWKS)'
+  };
+
+  /*
+   * What a read key is, in words: "RSA public key, 2048 bits",
+   * "EC public key on curve P-256", "Ed25519 public key" or
+   * "HMAC secret, 32 bytes". source (as from readKey) adds where it came from.
+   */
+  function keySummary(key, source) {
+    let what;
+    if (key.secret) {
+      what = 'HMAC secret, ' + key.secret.length + ' byte' + (key.secret.length === 1 ? '' : 's');
+    } else {
+      const info = describe(key.spki) || { type: 'other' };
+      if (info.type === 'RSA') what = 'RSA public key, ' + info.bits + ' bits';
+      else if (info.type === 'EC') what = 'EC public key on curve ' + info.curve;
+      else if (info.type === 'OKP') what = info.curve + ' public key';
+      else what = 'Public key of a type this page doesn\'t know';
+    }
+    return what + (SOURCE_TEXT[source] ? ', ' + SOURCE_TEXT[source] : '');
+  }
+
+  /* The public JWK for a read key, for thumbprints and conversion: its own JWK if it came as one, or made from its SPKI. */
+  function publicJwk(key) {
+    if (key.secret) return null;
+    const own = key.jwk ? Object.fromEntries(Object.entries(key.jwk).filter(([k]) => !PRIVATE_FIELDS.includes(k))) : null;
+    return own || spkiToJwk(key.spki);
   }
 
   /* ---------- HMAC secrets ---------- */
@@ -540,7 +586,7 @@ var Keys = (function (B64) {
   return {
     ALG, CURVES, EDDSA, SECRET_ENCODINGS, PRIVATE_FIELDS, kind, secretBytes,
     derRead, derWrite, parseSpki, describe, pkcs1ToSpki, readCertificate, certificateSummary, readPem, pemToDer, toPem,
-    jwkToSpki, spkiToJwk, jwkMismatch, readJwk, readKeySet, readKey, isSecretJwk
+    jwkToSpki, spkiToJwk, jwkMismatch, readJwk, readKeySet, readKey, isSecretJwk, thumbprintInput, keySummary, publicJwk
   };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'));
 

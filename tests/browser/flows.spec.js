@@ -114,6 +114,28 @@ test('pasting a key set (JWKS) picks the key by kid and says which one', async (
   await page.locator('#token').fill(c.token);
   await page.locator('#key').fill(c.key);
   await expect(page.locator('#verifyResult')).toHaveText('Signature verified with the key with kid "rsa-1" in the key set. The token was signed with this key and has not been changed.');
+  // What was understood: the set, the key used and its thumbprint.
+  const details = page.locator('#keyDetails');
+  await expect(details).toContainText('Key set (JWKS) with 3 keys. Used for this token:');
+  await expect(details).toContainText('The key with kid "rsa-1": RSA public key, 2048 bits.');
+  await expect(details.locator('.thumbprint')).toHaveText(/^[A-Za-z0-9_-]{43}$/);
+
+  // A kid that is the key's own thumbprint is pointed out.
+  const crypto = require('crypto');
+  const pair = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const jwk = pair.publicKey.export({ format: 'jwk' });
+  const thumb = crypto.createHash('sha256').update(JSON.stringify({ crv: jwk.crv, kty: jwk.kty, x: jwk.x, y: jwk.y })).digest('base64url');
+  const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const input = enc({ alg: 'ES256', kid: thumb }) + '.' + enc({ sub: 'x' });
+  const sig = crypto.sign('sha256', Buffer.from(input), { key: pair.privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+  await page.locator('#token').fill(input + '.' + sig);
+  await page.locator('#key').fill(JSON.stringify(jwk));
+  await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'ok');
+  await expect(details).toContainText('Understood: EC public key on curve P-256, from a JWK.');
+  await expect(details.locator('.thumbprint')).toHaveText(thumb);
+  await expect(details).toContainText("This matches the token's kid.");
+  await page.locator('#token').fill(c.token);
+
   // A set whose keys don't fit is explained.
   const ecOnly = JSON.stringify({ keys: [JSON.parse(c.key).keys[0]] });
   await page.locator('#key').fill(ecOnly);

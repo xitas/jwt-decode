@@ -38,9 +38,11 @@ async function enterCase(page, c) {
     $('token').value = c.token;
     $('token').dispatchEvent(new Event('input', { bubbles: true }));
   }, c);
+  // Also wait for key details that are still being worked out (thumbprints).
   await page.waitForFunction(() =>
     document.getElementById('status').dataset.state !== 'capture-pending' &&
-    document.getElementById('verifyResult').dataset.state !== 'capture-pending');
+    document.getElementById('verifyResult').dataset.state !== 'capture-pending' &&
+    !document.querySelector('[data-pending]'));
 }
 
 /* Everything the page shows, as plain data, with the case's random signature masked. */
@@ -70,7 +72,18 @@ async function readState(page, c) {
         state: $('verifyResult').dataset.state,
         text: $('verifyResult').textContent
       },
-      main: document.querySelector('main').outerHTML
+      // Values that differ for every generated key (thumbprints, converted
+      // keys) are marked data-random and replaced, so recordings compare.
+      keyDetails: (() => {
+        const d = $('keyDetails').cloneNode(true);
+        d.querySelectorAll('[data-random]').forEach((n) => { n.textContent = '[random]'; });
+        return d.hidden ? null : d.textContent;
+      })(),
+      main: (() => {
+        const m = document.querySelector('main').cloneNode(true);
+        m.querySelectorAll('[data-random]').forEach((n) => { n.textContent = '[random]'; });
+        return m.outerHTML;
+      })()
     };
   });
   return maskSignature(state, c && c.signature);
