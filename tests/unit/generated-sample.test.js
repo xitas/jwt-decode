@@ -18,3 +18,8 @@ test('300 broken tokens never throw', async () => {
 test('RS, PS and ES keys against every algorithm', async () => {
   assert.ok(await keyMatrix(['rsa-2048', 'P-256']) > 20);
 });
+
+test('500 damaged DER inputs never crash the key and certificate readers', () => {
+  const { fuzzDer } = require('../slow/der-generators.js');
+  assert.ok(fuzzDer(500, 7) > 20, 'some damaged inputs should still be read');
+});
