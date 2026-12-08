@@ -551,6 +551,22 @@ var Keys = (function (B64) {
     return own || spkiToJwk(key.spki);
   }
 
+  /*
+   * The public key in the other format, to copy: [{ label, text }]. A PEM
+   * key is offered as a JWK, a JWK as a PEM, and a PKCS#1 key or a
+   * certificate's key as both. Never for HMAC secrets or key sets; private
+   * keys are refused before this.
+   */
+  function conversions(key, source) {
+    if (!key || key.secret || source === 'jwks' || source === 'text') return [];
+    const jwk = spkiToJwk(key.spki);
+    const asJwk = jwk ? [{ label: 'As JWK', text: JSON.stringify(jwk, null, 2) }] : [];
+    const asPem = [{ label: 'As PEM (SPKI)', text: toPem(key.spki, 'PUBLIC KEY') }];
+    if (source === 'jwk') return asPem;
+    if (source === 'pem') return asJwk;
+    return asPem.concat(asJwk); // pkcs1, cert
+  }
+
   /* ---------- HMAC secrets ---------- */
 
   /* How an HMAC secret can be written in the key box. */
@@ -586,7 +602,7 @@ var Keys = (function (B64) {
   return {
     ALG, CURVES, EDDSA, SECRET_ENCODINGS, PRIVATE_FIELDS, kind, secretBytes,
     derRead, derWrite, parseSpki, describe, pkcs1ToSpki, readCertificate, certificateSummary, readPem, pemToDer, toPem,
-    jwkToSpki, spkiToJwk, jwkMismatch, readJwk, readKeySet, readKey, isSecretJwk, thumbprintInput, keySummary, publicJwk
+    jwkToSpki, spkiToJwk, jwkMismatch, readJwk, readKeySet, readKey, isSecretJwk, thumbprintInput, keySummary, publicJwk, conversions
   };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'));
 

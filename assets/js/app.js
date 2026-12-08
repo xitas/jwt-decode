@@ -337,8 +337,16 @@
    * Thumbprints are filled in when ready; a newer call wins.
    */
   let detailsRun = 0;
+  let detailsFor = null;
   function renderKeyDetails() {
+    // Nothing to redraw if the token, key and encoding are the same: redrawing
+    // would close open boxes and lose keyboard focus.
+    const what = [cur && cur.token, el.key.value, el.encoding.value].join('\u0000');
+    if (what === detailsFor) return;
+    detailsFor = what;
     const run = ++detailsRun;
+    // Keep open conversion boxes open when the details are drawn again.
+    const open = new Set(Array.from(el.keyDetails.querySelectorAll('details[open] > summary'), (s) => s.textContent));
     el.keyDetails.innerHTML = '';
     el.keyDetails.hidden = true;
     const kind = keyKind();
@@ -380,6 +388,26 @@
         if (t && t === cur.header.kid) p.append(' This matches the token\'s kid.');
       });
     });
+    // The same public key in the other format, to copy. Never secrets, never private keys.
+    const single = read.keys.length === 1 ? read.keys[0] : null;
+    for (const c of Keys.conversions(single, read.source)) {
+      const box = document.createElement('details');
+      box.className = 'convert';
+      box.open = open.has(c.label);
+      const summary = document.createElement('summary');
+      summary.textContent = c.label;
+      const pre = document.createElement('pre');
+      pre.dataset.random = '';
+      pre.textContent = c.text;
+      const copy = document.createElement('button');
+      copy.type = 'button';
+      copy.className = 'small';
+      copy.textContent = 'Copy';
+      copy.setAttribute('aria-label', 'Copy the public key ' + c.label.toLowerCase());
+      copy.addEventListener('click', () => copyText(copy, c.text, pre));
+      box.append(summary, pre, copy);
+      el.keyDetails.appendChild(box);
+    }
     el.keyDetails.hidden = false;
   }
 

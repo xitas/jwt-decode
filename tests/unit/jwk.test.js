@@ -246,3 +246,39 @@ test('publicJwk never carries private fields, and is null for secrets', () => {
   assert.deepStrictEqual(Object.keys(Keys.publicJwk({ jwk: { ...privJwk('RSA') }, spki: spki('RSA') })).sort(), ['e', 'kty', 'n']);
   assert.strictEqual(Keys.publicJwk({ secret: new Uint8Array(32) }), null);
 });
+
+/* ---------- Converting between PEM and JWK ---------- */
+
+test('conversions: PEM to JWK, JWK to PEM, and both from PKCS#1 or a certificate', () => {
+  const { makeCertificate } = require('../fixtures/x509.js');
+  const conv = (t, alg) => { const r = Keys.readKey(t, alg); return Keys.conversions(r.keys[0], r.source); };
+  for (const [name, alg] of [['RSA', 'RS256'], ['P-521', 'ES512'], ['Ed25519', 'EdDSA']]) {
+    const fromPem = conv(pubPemText(name), alg);
+    assert.deepStrictEqual(fromPem.map((c) => c.label), ['As JWK'], name);
+    assert.deepStrictEqual(JSON.parse(fromPem[0].text), pubJwk(name), name);
+    const fromJwk = conv(text(pubJwk(name)), alg);
+    assert.deepStrictEqual(fromJwk.map((c) => c.label), ['As PEM (SPKI)'], name);
+    assert.strictEqual(fromJwk[0].text, pubPemText(name), name);
+    // Round trips: PEM to JWK and back, and JWK to PEM and back.
+    assert.strictEqual(conv(fromPem[0].text, alg)[0].text, pubPemText(name), name + ' PEM, JWK, PEM');
+    assert.deepStrictEqual(JSON.parse(conv(fromJwk[0].text, alg)[0].text), pubJwk(name), name + ' JWK, PEM, JWK');
+  }
+  const both = conv(PAIRS.RSA.publicKey.export({ type: 'pkcs1', format: 'pem' }), 'RS256');
+  assert.deepStrictEqual(both.map((c) => c.label), ['As PEM (SPKI)', 'As JWK']);
+  assert.strictEqual(both[0].text, pubPemText('RSA'));
+  assert.deepStrictEqual(conv(makeCertificate(PAIRS['P-256']).pem, 'ES256').map((c) => c.label), ['As PEM (SPKI)', 'As JWK']);
+});
+
+test('conversions: never for secrets, key sets or private keys', () => {
+  assert.deepStrictEqual(Keys.conversions({ secret: new Uint8Array(32) }, 'text'), []);
+  assert.deepStrictEqual(Keys.conversions(Keys.readKey(text({ kty: 'oct', k: 'AAAA' }), 'HS256').keys[0], 'jwk'), []);
+  const set = Keys.readKey(text({ keys: [pubJwk('RSA')] }), 'RS256');
+  assert.deepStrictEqual(Keys.conversions(set.keys[0], set.source), []);
+  assert.deepStrictEqual(Keys.conversions(null, 'pem'), []);
+  // A private key never gets this far: it is refused when read.
+  assert.throws(() => Keys.readKey(text(privJwk('RSA')), 'RS256'), /private/);
+  assert.throws(() => Keys.readKey(PAIRS.RSA.privateKey.export({ type: 'pkcs8', format: 'pem' }), 'RS256'), /private/);
+  // A JWK's converted PEM holds only the public key, whatever else the JWK had.
+  const extra = Keys.readKey(text({ ...pubJwk('RSA'), kid: 'a', alg: 'RS256' }), 'RS256');
+  assert.strictEqual(Keys.conversions(extra.keys[0], extra.source)[0].text, pubPemText('RSA'));
+});

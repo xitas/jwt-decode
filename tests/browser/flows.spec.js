@@ -142,6 +142,36 @@ test('pasting a key set (JWKS) picks the key by kid and says which one', async (
   await expect(page.locator('#verifyResult')).toHaveText('No key in this set has kid "rsa-1", and none of its 1 key fits RS256.');
 });
 
+test('a PKCS#1 key is converted, described and offered as PEM and JWK to copy', async ({ page, context, browserName }) => {
+  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openApp(page, '/');
+  const c = byName('pkcs1 public key');
+  await page.locator('#token').fill(c.token);
+  await page.locator('#key').fill(c.key);
+  await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'ok');
+  const details = page.locator('#keyDetails');
+  await expect(details).toContainText('Understood: RSA public key, 2048 bits, converted from a PKCS#1 RSA public key.');
+  await expect(details.locator('.convert summary')).toHaveText(['As PEM (SPKI)', 'As JWK']);
+
+  // Open "As JWK" by keyboard and copy it.
+  const expected = require('crypto').createPublicKey(c.key).export({ format: 'jwk' });
+  const jwkBox = details.locator('.convert').nth(1);
+  await jwkBox.locator('summary').focus();
+  await page.keyboard.press('Enter');
+  await expect(jwkBox.locator('pre')).toBeVisible();
+  expect(JSON.parse(await jwkBox.locator('pre').textContent())).toEqual(expected);
+  await jwkBox.locator('button').click();
+  await expect(jwkBox.locator('button')).toHaveText('Copied');
+  if (browserName === 'chromium') expect(JSON.parse(await page.evaluate(() => navigator.clipboard.readText()))).toEqual(expected);
+
+  // Never for a secret.
+  await page.locator('#token').fill(byName('hs256 valid').token);
+  await page.locator('#secretEncoding').selectOption('text'); // the sample's was Base64
+  await page.locator('#key').fill('k'.repeat(40));
+  await expect(details).toHaveText('Understood: HMAC secret, 40 bytes.');
+  await expect(details.locator('.convert')).toHaveCount(0);
+});
+
 test('the risky examples in the sample menu each show their problem', async ({ page }) => {
   await openApp(page, '/');
   const pick = async (kind) => {
