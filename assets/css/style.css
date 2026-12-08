@@ -240,6 +240,8 @@ pre .placeholder { color: var(--muted); font-family: var(--font-ui); font-size: 
 .encoding label { font-weight: 500; }
 .encoding select, .encoding select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .hint { margin: 0; font-size: 12px; color: var(--muted); }
+.key-details { font-size: 12px; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.key-details p { margin: 0; }
 .vresult {
   margin: 0; padding: 8px 12px; border-radius: 6px; font-size: 13px; overflow-wrap: anywhere;
   background: var(--surface-2); color: var(--muted); border: 1px solid var(--line);

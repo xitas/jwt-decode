@@ -8,7 +8,6 @@ const B64 = load('base64url.js');
 const Keys = load('keys.js');
 
 const PRIVATE = 'That looks like a private key. Paste the public key instead, which starts with "-----BEGIN PUBLIC KEY-----".';
-const CERT = 'That is a certificate. Paste the public key from it instead (for example with: openssl x509 -pubkey -noout).';
 const NOT_PEM = 'Paste a public key that starts with "-----BEGIN PUBLIC KEY-----".';
 const BROKEN = 'The public key could not be read. Check that it was copied completely.';
 
@@ -51,10 +50,6 @@ test('private keys are rejected in every format', () => {
   rejects('-----BEGIN OPENSSH PRIVATE KEY-----', PRIVATE);
 });
 
-test('certificates get a conversion hint', () => {
-  rejects(byName('certificate').key, CERT);
-});
-
 test('PKCS#1 RSA public keys are converted to SPKI in the browser', () => {
   for (const bits of [1024, 2048, 3072]) {
     const pair = bits === 2048 ? rsa : crypto.generateKeyPairSync('rsa', { modulusLength: bits });
@@ -81,7 +76,7 @@ test('text that is not a PEM key, or a broken one', () => {
 });
 
 test('the messages match what the page showed', () => {
-  for (const [name, message] of [['private key', PRIVATE], ['certificate', CERT], ['not a pem key', NOT_PEM], ['broken pem body', BROKEN]]) {
+  for (const [name, message] of [['private key', PRIVATE], ['not a pem key', NOT_PEM], ['broken pem body', BROKEN]]) {
     assert.strictEqual(baseline[name].verify.text, message, name);
     rejects(byName(name).key, message);
   }

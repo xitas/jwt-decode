@@ -199,15 +199,129 @@ var Keys = (function (B64) {
     return derWrite(0x30, concat(algorithm, derWrite(0x03, concat(Uint8Array.of(0), der))));
   }
 
+  /* ---------- X.509 certificates ---------- */
+
+  /* Names for the parts of a certificate's subject and issuer, by OID. */
+  const NAME_OID = {
+    '550403': 'CN', '550406': 'C', '550407': 'L', '550408': 'ST', '55040a': 'O', '55040b': 'OU', '550405': 'serialNumber',
+    '2a864886f70d010901': 'E', '0992268993f22c640119': 'DC'
+  };
+  const MAX_NAME = 300;
+
+  /* An OID in dotted form, like "1.2.840.113549", for names this page doesn't know. */
+  function oidText(bytes) {
+    if (!bytes.length) return '?';
+    const out = [Math.min(2, Math.floor(bytes[0] / 40)), bytes[0] - 40 * Math.min(2, Math.floor(bytes[0] / 40))];
+    let v = 0;
+    for (let i = 1; i < bytes.length; i++) {
+      v = v * 128 + (bytes[i] & 0x7f);
+      if (!(bytes[i] & 0x80)) { out.push(v); v = 0; }
+    }
+    return out.join('.');
+  }
+
+  /* A string value in a name, by its DER string type. */
+  function stringText(der, el) {
+    const b = der.slice(el.start, el.end);
+    if (el.tag === 0x0c) return new TextDecoder('utf-8').decode(b);                    // UTF8String
+    if (el.tag === 0x1e) {                                                              // BMPString: UTF-16, big-endian
+      let s = '';
+      for (let i = 0; i + 1 < b.length; i += 2) s += String.fromCharCode(b[i] * 256 + b[i + 1]);
+      return s;
+    }
+    if ([0x13, 0x14, 0x16, 0x1a, 0x1c].includes(el.tag)) return String.fromCharCode(...b); // Printable, Teletex, IA5, Visible, Universal (as Latin-1)
+    return '#' + toHex(b);
+  }
+
+  /* A subject or issuer Name as text, like "CN=example.com, O=Example, C=US". */
+  function nameText(der, name) {
+    const parts = [];
+    for (let pos = name.start; pos < name.end;) {
+      const set = derExpect(der, pos, name.end, 0x31);
+      for (let p = set.start; p < set.end;) {
+        const pair = derExpect(der, p, set.end, 0x30);
+        const oid = derExpect(der, pair.start, pair.end, 0x06);
+        const value = derRead(der, oid.end, pair.end);
+        const hex = toHex(der.slice(oid.start, oid.end));
+        parts.push((NAME_OID[hex] || oidText(der.slice(oid.start, oid.end))) + '=' + stringText(der, value));
+        p = pair.end;
+      }
+      pos = set.end;
+    }
+    // Control characters are shown as spaces, and very long names are shortened.
+    const text = parts.join(', ').replace(/[\u0000-\u001f\u007f]/g, ' ');
+    return text.length > MAX_NAME ? text.slice(0, MAX_NAME - 3) + '...' : text || '(empty)';
+  }
+
+  /* A UTCTime or GeneralizedTime as ISO 8601 text in UTC, like "2026-06-01T12:00:00Z". */
+  function timeText(der, el) {
+    const s = String.fromCharCode(...der.slice(el.start, el.end));
+    let m;
+    if (el.tag === 0x17 && (m = /^(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)?Z$/.exec(s))) {
+      const yy = Number(m[1]);
+      return (yy < 50 ? 2000 + yy : 1900 + yy) + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':' + (m[6] || '00') + 'Z';
+    }
+    if (el.tag === 0x18 && (m = /^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(?:\.\d+)?Z$/.exec(s))) {
+      return m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':' + m[6] + 'Z';
+    }
+    throw new Error('DER: bad time');
+  }
+
+  /*
+   * Reads an X.509 certificate (DER): { spki, subject, issuer, notBefore,
+   * notAfter }. Only what is needed to take out the public key and describe
+   * the certificate; it does not check the signature, the chain or whether
+   * it is trusted. Throws a UserError for anything it cannot read.
+   */
+  function readCertificate(der) {
+    try {
+      const cert = derExpect(der, 0, der.length, 0x30);
+      if (cert.end !== der.length) throw new Error('extra bytes');
+      const tbs = derExpect(der, cert.start, cert.end, 0x30);
+      let p = tbs.start;
+      if (derRead(der, p, tbs.end).tag === 0xa0) p = derRead(der, p, tbs.end).end; // [0] version
+      p = derExpect(der, p, tbs.end, 0x02).end;                                     // serial number
+      p = derExpect(der, p, tbs.end, 0x30).end;                                     // signature algorithm
+      const issuer = derExpect(der, p, tbs.end, 0x30);
+      const validity = derExpect(der, issuer.end, tbs.end, 0x30);
+      const notBefore = derRead(der, validity.start, validity.end);
+      const notAfter = derRead(der, notBefore.end, validity.end);
+      const subject = derExpect(der, validity.end, tbs.end, 0x30);
+      const keyInfo = derExpect(der, subject.end, tbs.end, 0x30);
+      const spki = der.slice(subject.end, keyInfo.end);
+      if (!parseSpki(spki)) throw new Error('bad key');
+      return {
+        spki,
+        subject: nameText(der, subject),
+        issuer: nameText(der, issuer),
+        notBefore: timeText(der, notBefore),
+        notAfter: timeText(der, notAfter)
+      };
+    } catch (e) {
+      throw new UserError('The certificate could not be read. Check that it was copied completely.');
+    }
+  }
+
+  /* A short description of a certificate, which says plainly what is not checked. */
+  function certificateSummary(cert) {
+    return 'Certificate for ' + cert.subject + ', issued by ' + cert.issuer + ', valid from ' + cert.notBefore + ' to ' + cert.notAfter +
+      ". This page doesn't check the certificate chain or whether the certificate is trusted.";
+  }
+
   /*
    * A PEM public key: { source, spki }. source is "pem" for "BEGIN PUBLIC
    * KEY" (SPKI) or "pkcs1" for "BEGIN RSA PUBLIC KEY", converted to SPKI
-   * here. Private keys and certificates are refused with a message saying
-   * what to paste instead.
+   * here, or "cert" for "BEGIN CERTIFICATE", with { cert } describing the
+   * certificate the key was taken from. Private keys are refused with a
+   * message saying what to paste instead.
    */
   function readPem(pem) {
     if (/PRIVATE KEY/.test(pem)) throw new UserError(PRIVATE_PEM);
-    if (/BEGIN CERTIFICATE/.test(pem)) throw new UserError('That is a certificate. Paste the public key from it instead (for example with: openssl x509 -pubkey -noout).');
+    const certDer = pemBlock(pem, 'CERTIFICATE');
+    if (certDer) {
+      const cert = readCertificate(certDer);
+      return { source: 'cert', spki: cert.spki, cert };
+    }
     const spki = pemBlock(pem, 'PUBLIC KEY');
     if (spki) return { source: 'pem', spki };
     const pkcs1 = pemBlock(pem, 'RSA PUBLIC KEY');
@@ -358,7 +472,8 @@ var Keys = (function (B64) {
   /*
    * The text in the key box, read for a token's alg and kid: { source, keys:
    * [{ label, kid, jwk?, spki?, secret? }], note }. source is "pem", "jwk" or
-   * "jwks", or "pkcs1" for an RSA PUBLIC KEY PEM. Throws a UserError saying
+   * "jwks", "pkcs1" for an RSA PUBLIC KEY PEM or "cert" for a certificate
+   * (the key then has { cert }, see readCertificate). Throws a UserError saying
    * what is wrong.
    */
   function readKey(text, alg, kid) {
@@ -371,7 +486,7 @@ var Keys = (function (B64) {
       return { source: 'jwk', keys: [{ label: 'the key', kid: typeof value.kid === 'string' ? value.kid : undefined, ...key }], note: '' };
     }
     const pem = readPem(text);
-    return { source: pem.source, keys: [{ label: 'the key', spki: pem.spki }], note: '' };
+    return { source: pem.source, keys: [{ label: 'the key', spki: pem.spki, cert: pem.cert }], note: '' };
   }
 
   /* True if the text is a JWK or JWK set holding a secret (oct) key, which an HS token reads as a key rather than as text. */
@@ -420,7 +535,7 @@ var Keys = (function (B64) {
 
   return {
     ALG, CURVES, SECRET_ENCODINGS, PRIVATE_FIELDS, kind, secretBytes,
-    derRead, derWrite, parseSpki, describe, pkcs1ToSpki, readPem, pemToDer, toPem,
+    derRead, derWrite, parseSpki, describe, pkcs1ToSpki, readCertificate, certificateSummary, readPem, pemToDer, toPem,
     jwkToSpki, spkiToJwk, jwkMismatch, readJwk, readKeySet, readKey, isSecretJwk
   };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'));

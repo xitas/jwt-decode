@@ -17,6 +17,7 @@
 
 const crypto = require('crypto');
 const fs = require('fs');
+const { makeCertificate } = require('./x509.js');
 const path = require('path');
 
 const FIXED_NOW = Date.UTC(2026, 5, 1, 12, 0, 0); // 2026-06-01T12:00:00Z
@@ -127,7 +128,8 @@ function build() {
     rs('wrong rsa key', pubPem(rsaOther)),
     rs('ec key for rs token', pubPem(p256)),
     rs('private key', rsa.privateKey.export({ type: 'pkcs8', format: 'pem' })),
-    rs('certificate', CERTIFICATE),
+    rs('certificate', CERTIFICATE), // an EC key, which can't check an RS token
+    rs('certificate with the right key', makeCertificate(rsa, { subject: [['CN', 'auth.example.com'], ['O', 'Example'], ['C', 'US']], issuer: [['CN', 'Example CA'], ['C', 'US']] }).pem),
     rs('pkcs1 public key', rsa.publicKey.export({ type: 'pkcs1', format: 'pem' })),
     rs('not a pem key', 'just some text'),
     rs('broken pem body', '-----BEGIN PUBLIC KEY-----\nMIIB$$$\n-----END PUBLIC KEY-----'),

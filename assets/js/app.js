@@ -17,7 +17,7 @@
     sigMeta: $('sigMeta'), claimsPane: $('claimsPane'), claims: $('claims'),
     copyHeader: $('copyHeader'), copyPayload: $('copyPayload'),
     key: $('key'), keyLabel: $('keyLabel'), keyHint: $('keyHint'), encoding: $('secretEncoding'), encodingRow: $('encodingRow'),
-    verifyAlg: $('verifyAlg'), verifyResult: $('verifyResult'),
+    verifyAlg: $('verifyAlg'), verifyResult: $('verifyResult'), keyDetails: $('keyDetails'),
     skew: $('skew'), checkAt: $('checkAt'), checkNow: $('checkNow')
   };
 
@@ -329,9 +329,33 @@
     if (cur) renderStatus(cur);
   }
 
+  /*
+   * What was understood from the key box, under it. Nothing is shown when
+   * the key can't be read: the verify result explains why.
+   */
+  function renderKeyDetails() {
+    const lines = [];
+    if (cur && keyKind() === 'public' && el.key.value.trim()) {
+      try {
+        const read = Keys.readKey(el.key.value, cur.header.alg, cur.header.kid);
+        for (const k of read.keys) if (k.cert) lines.push(Keys.certificateSummary(k.cert));
+      } catch (e) {
+        if (!(e instanceof UserError)) throw e;
+      }
+    }
+    el.keyDetails.innerHTML = '';
+    for (const text of lines) {
+      const p = document.createElement('p');
+      p.textContent = text;
+      el.keyDetails.appendChild(p);
+    }
+    el.keyDetails.hidden = !lines.length;
+  }
+
   async function verify() {
     const run = ++verifyRun;
     runChecks(); // some checks look at the key, so run them again whenever it changes
+    renderKeyDetails();
     if (!cur) { showVerify('idle', 'Decode a token first, then enter a key to check the signature.', 'unchecked'); return; }
     const refusal = Checks.verifyRefusal(cur);
     if (refusal) { showVerify('info', refusal, 'refused'); return; }

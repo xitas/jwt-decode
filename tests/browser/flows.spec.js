@@ -256,7 +256,9 @@ test('verify box: secrets, Base64URL secrets and every kind of public key (Web C
   await check('tampered payload', undefined, 'bad');
   await check('ec key for rs token', undefined, 'info', 'cannot be used with RS256');
   await check('private key', undefined, 'info', 'looks like a private key');
-  await check('certificate', undefined, 'info', 'That is a certificate');
+  await check('certificate', undefined, 'info', 'This key cannot be used with RS256'); // the certificate holds an EC key
+  await check('certificate with the right key', undefined, 'ok');
+  await expect(page.locator('#keyDetails')).toContainText("Certificate for CN=auth.example.com, O=Example, C=US, issued by CN=Example CA, C=US, valid from 2026-01-01T00:00:00Z to 2036-01-01T00:00:00Z. This page doesn't check the certificate chain or whether the certificate is trusted.");
   await check('pkcs1 public key', undefined, 'ok'); // converted from PKCS#1 in the browser
 
   // Emptying the key goes back to the prompt.
