@@ -16,7 +16,7 @@ npx playwright install chromium firefox
 
 ## Fixtures and the baseline
 
-- `tests/fixtures/cases.js` builds the sample tokens and keys: valid HS, RS, PS and ES tokens, expired and not-yet-active tokens, malformed tokens, and wrong, private and certificate keys. RS, PS and ES keys are generated in memory on every run, so no private key is ever committed; a unit test fails if any file in the repository contains one. All times are relative to a fixed moment, and the browser tests freeze the page clock at it.
+- `tests/fixtures/cases.js` builds the sample tokens and keys: valid HS, RS, PS and ES tokens, expired and not-yet-active tokens, malformed tokens, and wrong, private and certificate keys. RS, PS, ES and EdDSA keys, JWKs, key sets and certificates (`tests/fixtures/x509.js`) are generated in memory on every run, so no private key is ever committed; a unit test fails if any file in the repository contains one. All times are relative to a fixed moment, and the browser tests freeze the page clock at it.
 - `tests/fixtures/baseline.json` records what the page shows for each case, with signatures from generated keys replaced by `[signature]`. The browser tests and several unit tests compare against it. When a change to what the page shows is intended, re-record it with `node tools/capture.js --baseline`.
 
 ## Proving a refactor changes nothing

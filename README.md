@@ -21,6 +21,8 @@ A JSON Web Token decoder built with plain HTML, CSS and JavaScript. Paste a toke
 - **Verify the signature** for `HS`, `RS`, `PS` and `ES` algorithms with 256, 384 or 512 bits, and `EdDSA` (Ed25519)
 - **Helpful errors:** wrong number of parts, bad Base64URL, invalid JSON, and encrypted (JWE) tokens
 - **Copy** the decoded header or payload
+- **Keys in many forms:** PEM public keys (SPKI or PKCS#1), X.509 certificates, JWKs and key sets (JWKS), with the key picked by `kid`; Ed25519 for `EdDSA`
+- **Key details:** the key's type, size or curve and its JWK thumbprint, and the public key in the other format (PEM or JWK) to copy
 - Accepts a pasted `Bearer ` prefix and tokens split over several lines
 - **Light and dark** themes: follow your system setting, or pick one with the switch at the top
 
@@ -71,11 +73,12 @@ Then visit `http://localhost:8000`.
 
 ## Usage
 
-1. Paste a token into **Encoded token**, or click **Load sample**.
+1. Paste a token into **Encoded token**, or open **Load sample** and pick the clean sample or one of the risky examples.
 2. Read the header, payload and standard claims on the right.
 3. To check the signature, enter the key under **Verify signature**:
    - For `HS256`, `HS384` and `HS512`, enter the shared secret. Choose its **Secret encoding**: Text (exactly as typed), Base64 (standard or URL-safe, with or without `=` padding) or Hex.
-   - For `RS`, `PS` and `ES` algorithms, paste the public key in `-----BEGIN PUBLIC KEY-----` format.
+   - For `RS`, `PS`, `ES` and `EdDSA` algorithms, paste the public key: a PEM (`BEGIN PUBLIC KEY` or `BEGIN RSA PUBLIC KEY`), a certificate, a JWK, or a key set (JWKS). From a key set the page picks the key by the token's `kid`, or tries every key that fits, and says which one it used.
+   - Below the key box the page shows what it understood, and offers the public key in the other format to copy.
 
 4. Read the **Security checks**. Change **Allowed clock difference** or **Check at** to see how the token behaves with some clock difference, or at another moment. Neither is saved.
 
@@ -109,7 +112,8 @@ A bug that is found but not fixed yet is recorded as a test that is expected to 
 - **The security checks don't prove a token is safe.** They look for common problems only.
 - The page never fetches anything a token points to, such as `jku` or `x5u` addresses, and never tries to guess a token's secret: it only checks the secret you type.
 - Never paste a private key. The page rejects keys that look private.
-- Public keys must be in the `BEGIN PUBLIC KEY` (SPKI) format. Certificates and older `BEGIN RSA PUBLIC KEY` keys need converting first. The page shows the `openssl` command for this.
+- Certificates are only used for their public key. The page shows who they are for, who issued them and when they are valid, but doesn't check the certificate chain or whether a certificate is trusted.
+- PKCS#1 keys and certificates are converted in the browser; nothing is sent anywhere.
 - `EdDSA` tokens are verified with Ed25519 keys where the browser's Web Crypto supports them; elsewhere, and for Ed448, the page says it can't check them. Algorithms such as `ES256K` can be decoded but not verified here.
 - Signature checks need a secure page. They work on `https`, on `localhost` and on GitHub Pages.
 - The header and payload are shown exactly as written in the token, so very large numbers keep every digit. Checks use the browser's `JSON.parse`, so a time claim beyond 2^53 is flagged as too large to be exact.
