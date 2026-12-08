@@ -78,7 +78,9 @@ async function readState(page, c) {
 /* Record the initial sample and every case on one page. */
 async function captureAll(page, url, cases) {
   await openApp(page, url);
-  const out = { 'initial sample': await readState(page) };
+  // The sample is signed with a new random secret on each load, so mask its signature too.
+  const sampleSignature = (await page.inputValue('#token')).split('.')[2];
+  const out = { 'initial sample': await readState(page, { signature: sampleSignature }) };
   for (const c of cases) {
     await enterCase(page, c);
     out[c.name] = await readState(page, c);

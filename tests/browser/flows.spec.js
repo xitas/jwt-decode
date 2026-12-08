@@ -50,7 +50,10 @@ test('paste and decode: header, payload, claims, parts and signature', async ({ 
 
 test('sample and Clear, by mouse and keyboard', async ({ page }) => {
   await openApp(page, '/');
-  await expect(page.locator('#key')).toHaveValue('demo-secret');
+  // A strong secret made for this load: 32 random bytes as Base64URL.
+  await expect(page.locator('#key')).toHaveValue(/^[A-Za-z0-9_-]{43}$/);
+  await expect(page.locator('#b64')).toBeChecked();
+  await expect(page.locator('#findings')).toHaveText('No problems found.');
   await expect(page.locator('#payloadOut')).toContainText('"name": "Amina Rauf"');
 
   // Clear by keyboard empties both fields and puts focus back in the token box.
@@ -70,7 +73,7 @@ test('sample and Clear, by mouse and keyboard', async ({ page }) => {
   await page.locator('#btnSample').focus();
   await page.keyboard.press('Space');
   await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'ok');
-  await expect(page.locator('#key')).toHaveValue('demo-secret');
+  await expect(page.locator('#key')).toHaveValue(/^[A-Za-z0-9_-]{43}$/);
   await page.keyboard.press('Tab');
   await expect(page.locator('#btnClear')).toBeFocused();
   await page.keyboard.press('Tab');
@@ -81,7 +84,7 @@ test('sample and Clear, by mouse and keyboard', async ({ page }) => {
   await expect(page.locator('#status')).toHaveAttribute('data-state', 'empty');
   await page.locator('#btnSample').click();
   await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'ok');
-  await expect(page.locator('#b64')).not.toBeChecked();
+  await expect(page.locator('#b64')).toBeChecked();
 });
 
 test('Copy puts the pretty JSON on the clipboard and shows feedback', async ({ page, context, browserName }) => {
@@ -121,6 +124,7 @@ test('verify box: secrets, Base64URL secrets and every kind of public key (Web C
   const token = page.locator('#token');
   const key = page.locator('#key');
   const result = page.locator('#verifyResult');
+  await page.locator('#b64').uncheck(); // the sample's secret is Base64; these secrets are text
 
   async function check(name, keyText, state, text) {
     const c = byName(name);
@@ -282,10 +286,12 @@ test('a token with two alg values is never verified, even with the right secret'
   const crypto = require('crypto');
   const enc = (s) => Buffer.from(s).toString('base64url');
   const input = enc('{"alg":"HS256","alg":"HS256"}') + '.' + enc('{"sub":"x"}');
-  const token = input + '.' + crypto.createHmac('sha256', 'demo-secret').update(input).digest('base64url');
+  // Sign with the sample's own secret, which is still in the key box.
+  const secret = Buffer.from(await page.inputValue('#key'), 'base64url');
+  const token = input + '.' + crypto.createHmac('sha256', secret).update(input).digest('base64url');
   const refusal = "This token has two alg values, so it can't be verified safely. Different libraries would read different ones.";
 
-  await page.locator('#token').fill(token); // the sample's secret, demo-secret, is still in the key box
+  await page.locator('#token').fill(token);
   await expect(page.locator('#verifyResult')).toHaveText(refusal);
   await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'info');
   await expect(page.locator('#status .msg')).toContainText("Its signature can't be verified safely.");
@@ -304,6 +310,7 @@ test('Security checks list findings by level, with words and icons, and importan
   const token = input + '.' + crypto.createHmac('sha256', 'secret').update(input).digest('base64url');
   const items = page.locator('#findings li[data-level]');
 
+  await page.locator('#b64').uncheck(); // the sample's secret is Base64; this one is text
   await page.locator('#token').fill(token);
   await page.locator('#key').fill('secret');
   await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'ok');

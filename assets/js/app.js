@@ -349,9 +349,10 @@
 
   /* ---------- Sample ---------- */
   async function loadSample() {
-    el.token.value = await Verify.makeSample();
-    el.key.value = Verify.SAMPLE_SECRET;
-    el.b64.checked = false;
+    const sample = await Verify.makeSample();
+    el.token.value = sample.token;
+    el.key.value = sample.key;
+    el.b64.checked = sample.b64;
     update();
   }
 

@@ -9,7 +9,6 @@ var Verify = (function (B64, Keys) {
 
   const UserError = B64.UserError;
   const enc = new TextEncoder();
-  const SAMPLE_SECRET = 'demo-secret';
 
   /* Resolves to true or false, or rejects with a UserError explaining why it could not check. */
   async function checkSignature(d, keyText, secretIsB64) {
@@ -56,7 +55,12 @@ var Verify = (function (B64, Keys) {
     }
   }
 
-  /* A sample token valid for an hour, signed with SAMPLE_SECRET so the check works right away. */
+  /*
+   * A sample token valid for an hour, signed with a strong secret made for
+   * this load only: 32 random bytes, shown as Base64URL. Returns
+   * { token, key, b64 } so the page can fill in the secret and the check
+   * works right away, with no findings.
+   */
   async function makeSample() {
     const now = Math.floor(Date.now() / 1000);
     const header = { alg: 'HS256', typ: 'JWT' };
@@ -75,16 +79,17 @@ var Verify = (function (B64, Keys) {
     const part = (o) => B64.fromBytes(enc.encode(JSON.stringify(o)));
     const signingInput = part(header) + '.' + part(payload);
     try {
-      const key = await crypto.subtle.importKey('raw', enc.encode(SAMPLE_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+      const secret = crypto.getRandomValues(new Uint8Array(32));
+      const key = await crypto.subtle.importKey('raw', secret, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
       const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(signingInput)));
-      return signingInput + '.' + B64.fromBytes(sig);
+      return { token: signingInput + '.' + B64.fromBytes(sig), key: B64.fromBytes(secret), b64: true };
     } catch (e) {
       // No Web Crypto (an insecure page): still show a sample, just unsigned.
-      return signingInput + '.' + B64.fromBytes(enc.encode('sample-signature'));
+      return { token: signingInput + '.' + B64.fromBytes(enc.encode('sample-signature')), key: '', b64: false };
     }
   }
 
-  return { SAMPLE_SECRET, checkSignature, makeSample };
+  return { checkSignature, makeSample };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'),
   typeof Keys !== 'undefined' ? Keys : require('./keys.js'));
 

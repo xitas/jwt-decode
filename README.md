@@ -79,7 +79,7 @@ Then visit `http://localhost:8000`.
 
 4. Read the **Security checks**. Change **Allowed clock difference** or **Check at** to see how the token behaves with some clock difference, or at another moment. Neither is saved.
 
-The sample token is created in your browser and signed with the secret `demo-secret`, so you can try the signature check right away. That secret is short and well known on purpose, and the security checks say so.
+The sample token is created in your browser and signed with a strong secret made for that load (32 random bytes, shown as Base64), so you can try the signature check right away.
 
 ## Running tests
 

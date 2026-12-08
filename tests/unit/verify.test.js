@@ -124,14 +124,26 @@ test('without Web Crypto (an insecure page) the check explains why', async () =>
   const d = { header: { alg: 'HS256' }, parts: ['a', 'b', 'c2ln'] };
   await assert.rejects(ctx.Verify.checkSignature(d, 'k', false), { message: 'Signature checks need a secure page (https or localhost).' });
   // The sample still loads, with a placeholder signature.
-  assert.match(await ctx.Verify.makeSample(), /\.c2FtcGxlLXNpZ25hdHVyZQ$/);
+  const unsigned = await ctx.Verify.makeSample();
+  assert.match(unsigned.token, /\.c2FtcGxlLXNpZ25hdHVyZQ$/);
+  assert.strictEqual(unsigned.key, '');
 });
 
-test('the sample token is signed with the sample secret and valid for an hour', async () => {
-  const d = Jwt.decode(await Verify.makeSample());
+test('the sample is signed with a strong secret made for each load, and has no findings', async () => {
+  const sample = await Verify.makeSample();
+  const d = Jwt.decode(sample.token);
   assert.deepStrictEqual(d.header, { alg: 'HS256', typ: 'JWT' });
   assert.strictEqual(d.payload.exp - d.payload.iat, 3600);
   assert.strictEqual(d.payload.nbf, d.payload.iat);
-  assert.strictEqual(await result(d, Verify.SAMPLE_SECRET), OK);
-  assert.strictEqual(await result(d, Verify.SAMPLE_SECRET + 'x'), BAD);
+  assert.strictEqual(sample.b64, true);
+  assert.strictEqual(B64.anyToBytes(sample.key).length, 32);
+  assert.strictEqual(await result(d, sample.key, true), OK);
+  assert.strictEqual(await result(d, sample.key + '!', true), 'The secret is not valid Base64 text.');
+  assert.strictEqual(await result(d, sample.key, false), BAD, 'the Base64 text itself is not the secret');
+  // A new secret each time.
+  const again = await Verify.makeSample();
+  assert.notStrictEqual(again.key, sample.key);
+  assert.notStrictEqual(again.token.split('.')[2], sample.token.split('.')[2]);
+  // It opens with no problems found.
+  assert.deepStrictEqual(Checks.findings(d, { key: sample.key, keyIsB64: true }), []);
 });
