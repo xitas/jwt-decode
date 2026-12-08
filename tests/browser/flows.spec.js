@@ -42,7 +42,7 @@ test('paste and decode: header, payload, claims, parts and signature', async ({ 
   await expect(page.locator('#claims dd').nth(2)).toHaveText('my-app, admin-api');
   await expect(page.locator('#keyLabel')).toHaveText('Public key (PEM)');
   await expect(page.locator('#verifyAlg')).toHaveText('alg: RS256');
-  await expect(page.locator('#b64row')).toBeHidden();
+  await expect(page.locator('#encodingRow')).toBeHidden();
   await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'idle');
 
   expect([...hosts].filter((h) => !ALLOWED_HOSTS.includes(h))).toEqual([]);
@@ -52,7 +52,7 @@ test('sample and Clear, by mouse and keyboard', async ({ page }) => {
   await openApp(page, '/');
   // A strong secret made for this load: 32 random bytes as Base64URL.
   await expect(page.locator('#key')).toHaveValue(/^[A-Za-z0-9_-]{43}$/);
-  await expect(page.locator('#b64')).toBeChecked();
+  await expect(page.locator('#secretEncoding')).toHaveValue('base64');
   await expect(page.locator('#findings')).toHaveText('No problems found.');
   await expect(page.locator('#payloadOut')).toContainText('"name": "Amina Rauf"');
 
@@ -95,7 +95,7 @@ test('sample and Clear, by mouse and keyboard', async ({ page }) => {
   await page.locator('#btnSample').click();
   await page.locator('[data-sample="clean"]').click();
   await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'ok');
-  await expect(page.locator('#b64')).toBeChecked();
+  await expect(page.locator('#secretEncoding')).toHaveValue('base64');
 
   // Escape, or a click elsewhere, closes the menu without loading anything.
   await page.locator('#btnSample').click();
@@ -186,7 +186,7 @@ test('verify box: secrets, Base64URL secrets and every kind of public key (Web C
   const token = page.locator('#token');
   const key = page.locator('#key');
   const result = page.locator('#verifyResult');
-  await page.locator('#b64').uncheck(); // the sample's secret is Base64; these secrets are text
+  await page.locator('#secretEncoding').selectOption('text'); // the sample's secret is Base64; these secrets are text
 
   async function check(name, keyText, state, text) {
     const c = byName(name);
@@ -215,18 +215,29 @@ test('verify box: secrets, Base64URL secrets and every kind of public key (Web C
   await expect(page.locator('#status .msg')).toContainText('The signature is not checked unless you enter a key.');
   await expect(page.locator('#keyLabel')).toHaveText('Secret');
 
-  // The Base64URL box re-checks as soon as it is ticked or unticked.
-  await check('hs512 valid with base64url secret', undefined, 'bad');
-  await page.locator('#b64').check();
+  // The Secret encoding choice re-checks as soon as it changes, by mouse or keyboard.
+  const encoding = page.locator('#secretEncoding');
+  const raw = Buffer.from(byName('hs512 valid with base64url secret').key, 'base64url');
+  await check('hs512 valid with base64url secret', undefined, 'bad'); // read as text
+  await encoding.selectOption('base64');
   await expect(result).toHaveAttribute('data-state', 'ok');
-  await page.locator('#b64').press('Space');
+  await encoding.selectOption('text');
   await expect(result).toHaveAttribute('data-state', 'bad');
-  // Standard Base64 with padding works too.
-  await page.locator('#b64').check();
-  await key.fill(Buffer.from(byName('hs512 valid with base64url secret').key, 'base64url').toString('base64'));
+  // Standard Base64 with padding, and hex, work too.
+  await encoding.selectOption('base64');
+  await key.fill(raw.toString('base64'));
   await expect(result).toHaveAttribute('data-state', 'ok');
-  await expect(page.locator('#b64row')).toHaveText('The secret is Base64 encoded');
-  await page.locator('#b64').uncheck();
+  await encoding.selectOption('hex');
+  await key.fill(raw.toString('hex').toUpperCase().replace(/(..)/g, '$1:').slice(0, -1));
+  await expect(result).toHaveAttribute('data-state', 'ok');
+  // Each encoding explains bad input.
+  await key.fill('abc');
+  await expect(result).toHaveText('The hex secret has an odd number of digits. Each byte is two hex digits.');
+  await encoding.selectOption('base64');
+  await key.fill('not base64!');
+  await expect(result).toHaveText(/^The secret is not valid Base64\./);
+  await expect(page.locator('label[for="secretEncoding"]')).toHaveText('Secret encoding');
+  await encoding.selectOption('text');
 
   for (const name of ['rs256 valid', 'ps384 valid', 'es256 valid', 'es512 valid']) await check(name, undefined, 'ok');
   await check('wrong rsa key', undefined, 'bad');
@@ -250,7 +261,7 @@ test('verify box: secrets, Base64URL secrets and every kind of public key (Web C
     await expect(result, name).toHaveText(text);
     await expect(key, name).toBeHidden();
     await expect(page.locator('#keyLabel'), name).toBeHidden();
-    await expect(page.locator('#b64row'), name).toBeHidden();
+    await expect(page.locator('#encodingRow'), name).toBeHidden();
   }
   await token.fill(byName('hs256 valid').token);
   await expect(key).toBeVisible();
@@ -376,7 +387,7 @@ test('Security checks list findings by level, with words and icons, and importan
   const token = input + '.' + crypto.createHmac('sha256', 'secret').update(input).digest('base64url');
   const items = page.locator('#findings li[data-level]');
 
-  await page.locator('#b64').uncheck(); // the sample's secret is Base64; this one is text
+  await page.locator('#secretEncoding').selectOption('text'); // the sample's secret is Base64; this one is text
   await page.locator('#token').fill(token);
   await page.locator('#key').fill('secret');
   await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'ok');

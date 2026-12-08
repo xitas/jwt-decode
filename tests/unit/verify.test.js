@@ -19,8 +19,10 @@ const OK = 'Signature verified. The token was signed with this key and has not b
 const BAD = 'Invalid signature. The key does not match, or the token was changed.';
 
 /* What the page would show: OK, BAD, or the UserError message. */
-async function result(d, key, b64) {
-  try { return (await Verify.checkSignature(d, key, b64)) ? OK : BAD; } catch (e) { return e instanceof B64.UserError ? e.message : 'unexpected: ' + e; }
+/* encoding: true for Base64 (as the old checkbox was), or an encoding name; default text. */
+async function result(d, key, encoding) {
+  const e = encoding === true ? 'base64' : encoding || 'text';
+  try { return (await Verify.checkSignature(d, key, e)) ? OK : BAD; } catch (e) { return e instanceof B64.UserError ? e.message : 'unexpected: ' + e; }
 }
 
 /* A right and a wrong key for every algorithm, made fresh for this run. */
@@ -69,7 +71,7 @@ test('every fixture with a key gives the result the page showed', async () => {
     if (!d.header || !(c.key || '').trim()) continue;
     // For alg none, unsupported algorithms, b64 false and repeated critical fields the page explains instead of checking.
     if (!['secret', 'public'].includes(Keys.kind(d.header.alg)) || Checks.verifyRefusal(d) || Checks.verifyUnsupported(d)) continue;
-    assert.strictEqual(await result(d, c.key, !!c.b64), baseline[c.name].verify.text, c.name);
+    assert.strictEqual(await result(d, c.key, c.encoding), baseline[c.name].verify.text, c.name);
   }
 });
 
@@ -83,7 +85,7 @@ test('HS secrets: used exactly as typed, or as Base64URL when ticked', async () 
   const spaced = jwt({ alg: 'HS256' }, CLAIMS, ' secret ');
   assert.strictEqual(await result(Jwt.decode(spaced), ' secret ', false), OK);
   assert.strictEqual(await result(Jwt.decode(spaced), 'secret', false), BAD, 'not trimmed when typed');
-  assert.strictEqual(await result(Jwt.decode(token), 'not base64!', true), 'The secret is not valid Base64 text.');
+  assert.strictEqual(await result(Jwt.decode(token), 'not base64!', true), 'The secret is not valid Base64. Use A-Z, a-z, 0-9 and + / or - _, with = only at the end.');
 });
 
 test('a Base64 secret may be standard or URL-safe, with or without padding', async () => {
@@ -95,7 +97,7 @@ test('a Base64 secret may be standard or URL-safe, with or without padding', asy
   for (const secret of [standard, standard.replace(/=+$/, ''), raw.toString('base64url'), raw.toString('base64url') + '=', '+/+/\n/gE=']) {
     assert.strictEqual(await result(token, secret, true), OK, secret);
   }
-  assert.strictEqual(await result(token, '+/+//gE==', true), 'The secret is not valid Base64 text.');
+  assert.strictEqual(await result(token, '+/+//gE==', true), 'The secret is not valid Base64. Use A-Z, a-z, 0-9 and + / or - _, with = only at the end.');
 });
 
 test('a public key for the wrong kind of algorithm is explained', async () => {
@@ -143,9 +145,9 @@ test('every sample in the menu shows the problem it is named after', async () =>
     const s = await Verify.makeSample(kind);
     const d = Jwt.decode(s.token);
     assert.ok(d.header, kind);
-    const ids = Checks.findings(d, { key: s.key, keyIsB64: s.b64 }).map((f) => f.id);
+    const ids = Checks.findings(d, { key: s.key, keyEncoding: s.encoding }).map((f) => f.id);
     assert.deepStrictEqual(ids.sort(), expected[kind].ids.slice().sort(), kind);
-    if (expected[kind].verify) assert.strictEqual(await result(d, s.key, s.b64), expected[kind].verify, kind);
+    if (expected[kind].verify) assert.strictEqual(await result(d, s.key, s.encoding), expected[kind].verify, kind);
   }
   // Duplicate alg: refused before any check; none in disguise: no signature.
   assert.match(Checks.verifyRefusal(Jwt.decode((await Verify.makeSample('duplicate-alg')).token)), /two alg values/);
@@ -159,15 +161,15 @@ test('the sample is signed with a strong secret made for each load, and has no f
   assert.deepStrictEqual(d.header, { alg: 'HS256', typ: 'JWT' });
   assert.strictEqual(d.payload.exp - d.payload.iat, 3600);
   assert.strictEqual(d.payload.nbf, d.payload.iat);
-  assert.strictEqual(sample.b64, true);
+  assert.strictEqual(sample.encoding, 'base64');
   assert.strictEqual(B64.anyToBytes(sample.key).length, 32);
   assert.strictEqual(await result(d, sample.key, true), OK);
-  assert.strictEqual(await result(d, sample.key + '!', true), 'The secret is not valid Base64 text.');
+  assert.strictEqual(await result(d, sample.key + '!', true), 'The secret is not valid Base64. Use A-Z, a-z, 0-9 and + / or - _, with = only at the end.');
   assert.strictEqual(await result(d, sample.key, false), BAD, 'the Base64 text itself is not the secret');
   // A new secret each time.
   const again = await Verify.makeSample();
   assert.notStrictEqual(again.key, sample.key);
   assert.notStrictEqual(again.token.split('.')[2], sample.token.split('.')[2]);
   // It opens with no problems found.
-  assert.deepStrictEqual(Checks.findings(d, { key: sample.key, keyIsB64: true }), []);
+  assert.deepStrictEqual(Checks.findings(d, { key: sample.key, keyEncoding: 'base64' }), []);
 });

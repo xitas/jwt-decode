@@ -131,10 +131,6 @@ h2.title { margin: 0; }
 .check-settings label { font-weight: 500; }
 .check-settings .hint { grid-column: 1 / -1; }
 .check-at { display: flex; gap: 6px; min-width: 0; }
-.check-settings select, .check-settings input {
-  font: inherit; min-width: 0; height: 30px; padding: 0 8px;
-  color: var(--fg); background: var(--bg); border: 1px solid var(--line-strong); border-radius: 6px;
-}
 .check-settings input { flex: 1; }
 .check-settings select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .findings li[data-level="high"] .level::before { content: "\26D4\FE0E" / ""; margin-right: 0.4em; }
@@ -240,8 +236,9 @@ pre .placeholder { color: var(--muted); font-family: var(--font-ui); font-size: 
   background: var(--bg); border: 1px solid var(--line-strong); border-radius: 6px;
   white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all;
 }
-.check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
-.check input { accent-color: var(--solid); width: 16px; height: 16px; margin: 0; }
+.encoding { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; }
+.encoding label { font-weight: 500; }
+.encoding select, .encoding select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .hint { margin: 0; font-size: 12px; color: var(--muted); }
 .vresult {
   margin: 0; padding: 8px 12px; border-radius: 6px; font-size: 13px; overflow-wrap: anywhere;

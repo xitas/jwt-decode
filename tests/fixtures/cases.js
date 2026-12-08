@@ -80,6 +80,7 @@ const claims = {
 
 const HS_SECRET = 'correct horse battery staple';
 const HS_SECRET_B64 = b64u(crypto.createHash('sha256').update('raw secret bytes').digest());
+const HS_SECRET_HEX = crypto.createHash('sha384').update('raw hex secret').digest('hex');
 const JWE = 'eyJhbGciOiJSU0EtT0FFUCIsImVuYyI6IkEyNTZHQ00ifQ.OKOawDo13gRp2ojaHV7LFpZcgV7T6DVZKTyKOMTYUmKoTCVJRgckCL9kiMT03JGeipsEdY3mx_etLbbWSrFr05kLzcSr4qKAq7YN7e9jwQRb23nfa6c9d-StnImGyFDbSv04uVuxIp5Zms1gNxKKK2Da14B8S4rzVRltdYwam_lDp5XnZAYpQdb76FdIKLaVmqgfwX7XWRxv2322i-vDxRfqNzo_tETKzpVLzfiwQyeyPGLBIO56YJ7eObdv0je81860ppamavo35UgoRdbYaBcoh9QcfylQr66oc6vFWXRcZ_ZT2LawVCWTIy3brGPi6UklfCpIMfIjf7iGdXKHzg.48V1_ALb6US04U3b.5eym8TW_c8SuK0ltJ3rpYIzOeDQz7TALvtu6UG9oMo4vpzs9tX_EFShS8iB7j6jiSdiwkIr3ajwQzaBtQD_A.XFBoMYUZodetZdvTiFvSkQ';
 
 /* Builds every case with freshly generated keys. Takes about a quarter of a second. */
@@ -97,7 +98,7 @@ function build() {
 
   const cases = [
     { name: 'hs256 valid', token: hs256, key: HS_SECRET },
-    { name: 'hs512 valid with base64url secret', token: jwt({ alg: 'HS512', typ: 'JWT' }, claims, Buffer.from(HS_SECRET_B64, 'base64url')), key: HS_SECRET_B64, b64: true },
+    { name: 'hs512 valid with base64url secret', token: jwt({ alg: 'HS512', typ: 'JWT' }, claims, Buffer.from(HS_SECRET_B64, 'base64url')), key: HS_SECRET_B64, encoding: 'base64' },
     rs('rs256 valid', pubPem(rsa)),
     random('ps384 valid', jwt({ alg: 'PS384', typ: 'JWT' }, claims, rsa.privateKey), pubPem(rsa)),
     random('es256 valid', jwt({ alg: 'ES256', typ: 'JWT' }, claims, p256.privateKey), pubPem(p256)),
@@ -119,7 +120,9 @@ function build() {
     { name: 'bearer prefix', token: 'Bearer ' + hs256, key: HS_SECRET },
     { name: 'split over lines', token: '  ' + hs256.slice(0, 40) + '\n' + hs256.slice(40, 120) + '\r\n\t' + hs256.slice(120) + '\n', key: HS_SECRET },
     { name: 'wrong secret', token: hs256, key: 'wrong secret' },
-    { name: 'secret not base64url', token: hs256, key: 'not base64!', b64: true },
+    { name: 'secret not base64url', token: hs256, key: 'not base64!', encoding: 'base64' },
+    { name: 'hs384 valid with hex secret', token: jwt({ alg: 'HS384' }, claims, Buffer.from(HS_SECRET_HEX, 'hex')), key: HS_SECRET_HEX.replace(/(..)/g, '$1 ').trim(), encoding: 'hex' },
+    { name: 'secret not hex', token: hs256, key: '0x12zz', encoding: 'hex' },
     random('tampered payload', rs256.split('.')[0] + '.' + part({ ...claims, admin: true }) + '.' + rs256.split('.')[2], pubPem(rsa)),
     rs('wrong rsa key', pubPem(rsaOther)),
     rs('ec key for rs token', pubPem(p256)),

@@ -91,7 +91,14 @@
           <div class="verify">
             <label id="keyLabel" class="lbl" for="key">Secret</label>
             <textarea id="key" rows="4" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Enter the secret or public key"></textarea>
-            <label id="b64row" class="check" for="b64" hidden><input type="checkbox" id="b64"> The secret is Base64 encoded</label>
+            <div id="encodingRow" class="encoding" hidden>
+              <label for="secretEncoding">Secret encoding</label>
+              <select id="secretEncoding">
+                <option value="text" selected>Text</option>
+                <option value="base64">Base64 (standard or URL-safe)</option>
+                <option value="hex">Hex</option>
+              </select>
+            </div>
             <p id="keyHint" class="hint"></p>
             <p id="verifyResult" class="vresult" data-state="idle">Enter a key to check the signature.</p>
           </div>

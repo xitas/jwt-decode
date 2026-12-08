@@ -11,7 +11,8 @@ var Verify = (function (B64, Keys) {
   const enc = new TextEncoder();
 
   /* Resolves to true or false, or rejects with a UserError explaining why it could not check. */
-  async function checkSignature(d, keyText, secretIsB64) {
+  /* encoding: how an HMAC secret is written, see Keys.secretBytes (default "text"). */
+  async function checkSignature(d, keyText, encoding) {
     const alg = d.header.alg;
     const m = Keys.ALG.exec(typeof alg === 'string' ? alg : '');
     if (!m) throw new UserError('Signature checks are not supported for alg "' + alg + '". Supported: HS, RS, PS and ES with 256, 384 or 512.');
@@ -28,7 +29,7 @@ var Verify = (function (B64, Keys) {
     try {
       if (type === 'HS') {
         let raw;
-        try { raw = secretIsB64 ? B64.anyToBytes(keyText) : enc.encode(keyText); } catch (e) { throw new UserError('The secret is not valid Base64 text.'); }
+        raw = Keys.secretBytes(keyText, encoding || 'text');
         const key = await crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash }, false, ['verify']);
         return crypto.subtle.verify('HMAC', key, sig, data);
       }
@@ -83,29 +84,29 @@ var Verify = (function (B64, Keys) {
   async function strong(header, payload) {
     const secret = crypto.getRandomValues(new Uint8Array(32));
     const input = signingInput(header, payload);
-    return { token: input + '.' + await hmac(secret, input), key: B64.fromBytes(secret), b64: true };
+    return { token: input + '.' + await hmac(secret, input), key: B64.fromBytes(secret), encoding: 'base64' };
   }
 
   /*
    * The samples in the Load sample menu, all made here in the browser. Each
-   * returns { token, key, b64 } so the page can fill in the key too. "clean"
+   * returns { token, key, encoding } so the page can fill in the key too. "clean"
    * has no findings; the others each show a problem the checks find.
    */
   const SAMPLES = {
     clean: (now) => strong(JSON.stringify({ alg: 'HS256', typ: 'JWT' }), JSON.stringify(sampleClaims(now))),
     'none-disguised': async (now) => ({
-      token: signingInput(JSON.stringify({ alg: 'NoNe', typ: 'JWT' }), JSON.stringify(sampleClaims(now))) + '.', key: '', b64: false
+      token: signingInput(JSON.stringify({ alg: 'NoNe', typ: 'JWT' }), JSON.stringify(sampleClaims(now))) + '.', key: '', encoding: 'text'
     }),
     'weak-secret': async (now) => {
       const input = signingInput(JSON.stringify({ alg: 'HS256', typ: 'JWT' }), JSON.stringify(sampleClaims(now)));
-      return { token: input + '.' + await hmac(enc.encode('secret'), input), key: 'secret', b64: false };
+      return { token: input + '.' + await hmac(enc.encode('secret'), input), key: 'secret', encoding: 'text' };
     },
     // HS256 signed with an RSA public key as the secret: it verifies, which is the problem.
     'key-confusion': async (now) => {
       const pair = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
       const pem = Keys.toPem(new Uint8Array(await crypto.subtle.exportKey('spki', pair.publicKey)), 'PUBLIC KEY');
       const input = signingInput(JSON.stringify({ alg: 'HS256', typ: 'JWT' }), JSON.stringify(sampleClaims(now)));
-      return { token: input + '.' + await hmac(enc.encode(pem), input), key: pem, b64: false };
+      return { token: input + '.' + await hmac(enc.encode(pem), input), key: pem, encoding: 'text' };
     },
     'contradicting-times': (now) => strong(JSON.stringify({ alg: 'HS256', typ: 'JWT' }),
       JSON.stringify({ ...sampleClaims(now), iat: now + 7200, nbf: now + 3 * 86400, exp: now + 3600 })),
@@ -125,7 +126,7 @@ var Verify = (function (B64, Keys) {
       return await make(now);
     } catch (e) {
       const input = signingInput(JSON.stringify({ alg: 'HS256', typ: 'JWT' }), JSON.stringify(sampleClaims(now)));
-      return { token: input + '.' + B64.fromBytes(enc.encode('sample-signature')), key: '', b64: false };
+      return { token: input + '.' + B64.fromBytes(enc.encode('sample-signature')), key: '', encoding: 'text' };
     }
   }
 

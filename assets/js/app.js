@@ -16,7 +16,7 @@
     headerOut: $('headerOut').querySelector('code'), payloadOut: $('payloadOut').querySelector('code'), sigOut: $('sigOut').querySelector('code'),
     sigMeta: $('sigMeta'), claimsPane: $('claimsPane'), claims: $('claims'),
     copyHeader: $('copyHeader'), copyPayload: $('copyPayload'),
-    key: $('key'), keyLabel: $('keyLabel'), keyHint: $('keyHint'), b64: $('b64'), b64row: $('b64row'),
+    key: $('key'), keyLabel: $('keyLabel'), keyHint: $('keyHint'), encoding: $('secretEncoding'), encodingRow: $('encodingRow'),
     verifyAlg: $('verifyAlg'), verifyResult: $('verifyResult'),
     skew: $('skew'), checkAt: $('checkAt'), checkNow: $('checkNow')
   };
@@ -157,7 +157,7 @@
   /* Run every check on the current token and show the results. */
   function runChecks() {
     if (!cur) return;
-    cur.findings = Checks.findings(cur, { key: el.key.value, keyIsB64: el.b64.checked, now: checkTime(), skew: skew() });
+    cur.findings = Checks.findings(cur, { key: el.key.value, keyEncoding: el.encoding.value, now: checkTime(), skew: skew() });
     renderFindings(cur.findings, 'No problems found.');
   }
 
@@ -309,7 +309,7 @@
     el.keyLabel.hidden = el.key.hidden = el.keyHint.hidden = kind in NO_KEY;
     el.keyLabel.textContent = isHmac ? 'Secret' : 'Public key (PEM)';
     el.key.placeholder = isHmac ? 'Enter the secret used to sign the token' : '-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----';
-    el.b64row.hidden = !(cur && isHmac);
+    el.encodingRow.hidden = !(cur && isHmac);
     el.keyHint.textContent = isHmac
       ? 'The secret is used exactly as typed, including spaces.'
       : 'Paste the public key, never the private key. Use the "BEGIN PUBLIC KEY" format.';
@@ -340,7 +340,7 @@
     if (keyKind() in NO_KEY) { showVerify('info', NO_KEY[keyKind()], keyKind()); return; }
     if (!el.key.value.trim()) { showVerify('idle', 'Enter a key to check the signature.', 'unchecked'); return; }
     try {
-      const ok = await Verify.checkSignature(cur, el.key.value, el.b64.checked);
+      const ok = await Verify.checkSignature(cur, el.key.value, el.encoding.value);
       if (run !== verifyRun) return;
       if (ok) showVerify('ok', 'Signature verified. The token was signed with this key and has not been changed.', 'ok');
       else showVerify('bad', 'Invalid signature. The key does not match, or the token was changed.', 'bad');
@@ -355,7 +355,7 @@
     const sample = await Verify.makeSample(kind);
     el.token.value = sample.token;
     el.key.value = sample.key;
-    el.b64.checked = sample.b64;
+    el.encoding.value = sample.encoding;
     update();
   }
 
@@ -390,7 +390,7 @@
   let timer = null;
   el.token.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(update, 150); });
   el.key.addEventListener('input', () => { clearTimeout(el.key._t); el.key._t = setTimeout(verify, 200); });
-  el.b64.addEventListener('change', verify);
+  el.encoding.addEventListener('change', verify);
   el.skew.addEventListener('change', refreshTimes);
   el.checkAt.addEventListener('input', refreshTimes);
   el.checkNow.addEventListener('click', () => { el.checkAt.value = ''; refreshTimes(); });

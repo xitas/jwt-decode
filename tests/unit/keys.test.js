@@ -97,6 +97,40 @@ test('describe: broken or cut-off keys give null, never an error or a wrong answ
   }
 });
 
+test('secretBytes: text exactly as typed, as UTF-8', () => {
+  assert.deepStrictEqual(Buffer.from(Keys.secretBytes(' a b ', 'text')), Buffer.from(' a b '));
+  assert.deepStrictEqual(Buffer.from(Keys.secretBytes('é', 'text')), Buffer.from([0xc3, 0xa9]));
+  assert.deepStrictEqual(Buffer.from(Keys.secretBytes('x')), Buffer.from('x'), 'text by default');
+  assert.deepStrictEqual(Keys.SECRET_ENCODINGS, ['text', 'base64', 'hex']);
+});
+
+test('secretBytes: Base64, standard or URL-safe, padded or not', () => {
+  const raw = Buffer.from([0xfb, 0xff, 0xbf, 0xfe, 0x01]);
+  for (const s of [raw.toString('base64'), raw.toString('base64url'), raw.toString('base64').replace(/=+$/, ''), ' +/+/\n/gE= ']) {
+    assert.deepStrictEqual(Buffer.from(Keys.secretBytes(s, 'base64')), raw, s);
+  }
+  for (const s of ['not base64!', 'abcde', '+/+//gE==', 'YQ===']) {
+    assert.throws(() => Keys.secretBytes(s, 'base64'), { message: 'The secret is not valid Base64. Use A-Z, a-z, 0-9 and + / or - _, with = only at the end.' }, s);
+  }
+});
+
+test('secretBytes: hex pairs, ignoring spaces, colons and a leading 0x, in any letter case', () => {
+  for (const s of ['00ff10Ab', '00 FF 10 ab', '00:ff:10:ab', '0x00ff10ab', '0X00FF10AB', ' 00ff\n10ab ']) {
+    assert.deepStrictEqual(Array.from(Keys.secretBytes(s, 'hex')), [0x00, 0xff, 0x10, 0xab], s);
+  }
+  assert.throws(() => Keys.secretBytes('00fg', 'hex'), { message: 'The secret is not valid hex. Use only the digits 0-9 and the letters a-f.' });
+  assert.throws(() => Keys.secretBytes('0x0x00', 'hex'), /not valid hex/);
+  assert.throws(() => Keys.secretBytes('abc', 'hex'), { message: 'The hex secret has an odd number of digits. Each byte is two hex digits.' });
+});
+
+test('secretBytes: an empty secret and an unknown encoding are explained', () => {
+  for (const [s, e] of [['', 'text'], ['0x', 'hex'], [' : ', 'hex'], ['', 'base64']]) {
+    assert.throws(() => Keys.secretBytes(s, e), { message: 'The secret is empty.' }, JSON.stringify([s, e]));
+  }
+  assert.throws(() => Keys.secretBytes('x', 'latin1'), { message: 'Unknown secret encoding "latin1".' });
+  assert.throws(() => Keys.secretBytes('zz', 'hex'), B64.UserError, 'messages are safe to show');
+});
+
 test('toPem writes DER as PEM in 64-character lines, which pemToDer reads back', () => {
   const der = new Uint8Array(rsa.publicKey.export({ type: 'spki', format: 'der' }));
   const pem = Keys.toPem(der, 'PUBLIC KEY');

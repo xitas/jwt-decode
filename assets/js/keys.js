@@ -105,6 +105,36 @@ var Keys = (function (B64) {
     }
   }
 
+  /* How an HMAC secret can be written in the key box. */
+  const SECRET_ENCODINGS = ['text', 'base64', 'hex'];
+
+  /*
+   * The bytes of an HMAC secret. "text": exactly as typed, as UTF-8, spaces
+   * included. "base64": standard or URL-safe, padded or not, whitespace
+   * ignored. "hex": pairs of hex digits; spaces, colons and a leading 0x are
+   * ignored. Throws a UserError saying what is wrong.
+   */
+  function secretBytes(text, encoding) {
+    let bytes;
+    if (encoding === 'base64') {
+      try { bytes = B64.anyToBytes(text); } catch (e) {
+        throw new UserError('The secret is not valid Base64. Use A-Z, a-z, 0-9 and + / or - _, with = only at the end.');
+      }
+    } else if (encoding === 'hex') {
+      const t = text.replace(/[\s:]+/g, '').replace(/^0x/i, '');
+      if (!/^[0-9a-f]*$/i.test(t)) throw new UserError('The secret is not valid hex. Use only the digits 0-9 and the letters a-f.');
+      if (t.length % 2) throw new UserError('The hex secret has an odd number of digits. Each byte is two hex digits.');
+      bytes = new Uint8Array(t.length / 2);
+      for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(t.substr(i * 2, 2), 16);
+    } else if (encoding === 'text' || encoding === undefined) {
+      bytes = new TextEncoder().encode(text);
+    } else {
+      throw new UserError('Unknown secret encoding "' + encoding + '".');
+    }
+    if (!bytes.length) throw new UserError('The secret is empty.');
+    return bytes;
+  }
+
   /* DER bytes as PEM text with the given label, for example "PUBLIC KEY", in lines of 64 characters. */
   function toPem(der, label) {
     let bin = '';
@@ -113,7 +143,7 @@ var Keys = (function (B64) {
     return '-----BEGIN ' + label + '-----\n' + body + '\n-----END ' + label + '-----\n';
   }
 
-  return { ALG, CURVES, kind, pemToDer, describe, toPem };
+  return { ALG, CURVES, SECRET_ENCODINGS, kind, secretBytes, pemToDer, describe, toPem };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'));
 
 if (typeof module !== 'undefined' && module.exports) module.exports = Keys;

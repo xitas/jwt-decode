@@ -21,7 +21,7 @@ test('every fixture gives the findings the page showed', () => {
   for (const c of fixtures.cases) {
     const d = Jwt.decode(c.token);
     if (!d.header) continue;
-    const shown = Checks.findings(d, { key: c.key || '', keyIsB64: !!c.b64, now: fixtures.fixedNow }).map((f) => f.level + ': ' + f.text);
+    const shown = Checks.findings(d, { key: c.key || '', keyEncoding: c.encoding || 'text', now: fixtures.fixedNow }).map((f) => f.level + ': ' + f.text);
     assert.deepStrictEqual(shown.length ? shown : ['No problems found.'], baseline[c.name].findings, c.name);
   }
 });
@@ -133,7 +133,7 @@ test('verifyRefusal: a repeated alg, kid, crit or b64 in the header refuses veri
 });
 
 test('secretStrength: shorter than the algorithm needs, exactly at each limit', () => {
-  const ids = (alg, key, keyIsB64) => Checks.secretStrength({ header: { alg }, payload: OK }, { key, keyIsB64 }).map((f) => f.id);
+  const ids = (alg, key, b64) => Checks.secretStrength({ header: { alg }, payload: OK }, { key, keyEncoding: b64 ? 'base64' : 'text' }).map((f) => f.id);
   for (const [alg, need] of [['HS256', 32], ['HS384', 48], ['HS512', 64]]) {
     assert.deepStrictEqual(ids(alg, 'k'.repeat(need - 1)), ['secret-short'], alg + ' one byte short');
     assert.deepStrictEqual(ids(alg, 'k'.repeat(need)), [], alg + ' exactly long enough');
@@ -145,7 +145,7 @@ test('secretStrength: shorter than the algorithm needs, exactly at each limit', 
 });
 
 test('secretStrength: bytes, not characters, and Base64 secrets by their decoded length', () => {
-  const ids = (key, keyIsB64) => Checks.secretStrength({ header: { alg: 'HS256' }, payload: OK }, { key, keyIsB64 }).map((f) => f.id);
+  const ids = (key, b64) => Checks.secretStrength({ header: { alg: 'HS256' }, payload: OK }, { key, keyEncoding: b64 ? 'base64' : 'text' }).map((f) => f.id);
   assert.deepStrictEqual(ids('é'.repeat(16)), [], '16 two-byte characters are 32 bytes');
   assert.deepStrictEqual(ids('é'.repeat(15) + 'a'), ['secret-short'], '31 bytes');
   // As typed, spaces count; a Base64 secret counts the bytes it decodes to.

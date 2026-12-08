@@ -34,7 +34,7 @@ async function enterCase(page, c) {
     $('status').dataset.state = 'capture-pending';
     $('verifyResult').dataset.state = 'capture-pending';
     $('key').value = c.key || '';
-    $('b64').checked = !!c.b64;
+    $('secretEncoding').value = c.encoding || 'text';
     $('token').value = c.token;
     $('token').dispatchEvent(new Event('input', { bubbles: true }));
   }, c);
@@ -65,7 +65,8 @@ async function readState(page, c) {
         label: $('keyLabel').textContent,
         placeholder: $('key').placeholder,
         hint: $('keyHint').textContent,
-        b64Shown: !$('b64row').hidden,
+        encodingShown: !$('encodingRow').hidden,
+        encoding: $('secretEncoding').value,
         state: $('verifyResult').dataset.state,
         text: $('verifyResult').textContent
       },

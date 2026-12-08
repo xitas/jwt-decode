@@ -74,7 +74,7 @@ Then visit `http://localhost:8000`.
 1. Paste a token into **Encoded token**, or click **Load sample**.
 2. Read the header, payload and standard claims on the right.
 3. To check the signature, enter the key under **Verify signature**:
-   - For `HS256`, `HS384` and `HS512`, enter the shared secret. Tick the box if the secret is Base64 encoded (standard or URL-safe, with or without `=` padding).
+   - For `HS256`, `HS384` and `HS512`, enter the shared secret. Choose its **Secret encoding**: Text (exactly as typed), Base64 (standard or URL-safe, with or without `=` padding) or Hex.
    - For `RS`, `PS` and `ES` algorithms, paste the public key in `-----BEGIN PUBLIC KEY-----` format.
 
 4. Read the **Security checks**. Change **Allowed clock difference** or **Check at** to see how the token behaves with some clock difference, or at another moment. Neither is saved.

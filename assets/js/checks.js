@@ -109,8 +109,8 @@ var Checks = (function (B64, Claims, JsonText, Keys) {
   ];
 
   /*
-   * ctx.key is the text in the key box, ctx.keyIsB64 whether "Base64 encoded"
-   * is ticked. Only for HS tokens with a secret entered.
+   * ctx.key is the text in the key box, ctx.keyEncoding how the secret is
+   * written (see Keys.secretBytes). Only for HS tokens with a secret entered.
    */
   function secretStrength(d, ctx) {
     const alg = d.header.alg;
@@ -120,7 +120,7 @@ var Checks = (function (B64, Claims, JsonText, Keys) {
       out.push(finding('secret-example', 'high', 'The secret is a well-known example value, so anyone could sign tokens with it.'));
     }
     let bytes;
-    try { bytes = ctx.keyIsB64 ? B64.anyToBytes(ctx.key).length : new TextEncoder().encode(ctx.key).length; } catch (e) { return out; }
+    try { bytes = Keys.secretBytes(ctx.key, ctx.keyEncoding || 'text').length; } catch (e) { return out; } // the verify box explains
     const need = SECRET_BYTES[alg];
     if (bytes < need) {
       out.push(finding('secret-short', 'high', 'The secret is ' + bytes + ' byte' + (bytes === 1 ? '' : 's') + ' long, but ' + alg + ' needs at least ' + need + '. A short secret can be found by trying many values offline.'));
