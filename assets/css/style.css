@@ -56,7 +56,7 @@
 }
 
 /* Icons for messages: told apart by symbol and wording, not by color. Screen readers skip them. */
-.status[data-state="warn"] .pill::before, .status[data-state="invalid"] .pill::before, .status[data-state="bad"] .pill::before,
+.status[data-state="warn"] .pill::before, .status[data-state="invalid"] .pill::before, .status[data-state="bad"] .pill::before, .status[data-state="unsafe"] .pill::before,
 .vresult[data-state="bad"]::before, .vresult[data-state="info"]::before, .claims .tag::before,
 .status .alert::before, .findings li[data-level="medium"] .level::before {
   content: "\26A0\FE0E" / "";
@@ -107,8 +107,8 @@ body {
 .status .msg { min-width: 0; overflow-wrap: anywhere; }
 .status[data-state="ok"] .pill, .status[data-state="verified"] .pill { background: var(--solid); color: var(--solid-fg); }
 .status[data-state="verified"] { border-color: var(--line-strong); }
-.status[data-state="warn"], .status[data-state="invalid"], .status[data-state="bad"] { border-color: var(--line-strong); background: var(--surface-2); }
-.status[data-state="warn"] .pill, .status[data-state="invalid"] .pill, .status[data-state="bad"] .pill { background: var(--solid); color: var(--solid-fg); }
+.status[data-state="warn"], .status[data-state="invalid"], .status[data-state="bad"], .status[data-state="unsafe"] { border-color: var(--line-strong); background: var(--surface-2); }
+.status[data-state="warn"] .pill, .status[data-state="invalid"] .pill, .status[data-state="bad"] .pill, .status[data-state="unsafe"] .pill { background: var(--solid); color: var(--solid-fg); }
 
 /* Findings too important to miss, under the status message. */
 .status .alert { flex-basis: 100%; font-weight: 500; overflow-wrap: anywhere; }

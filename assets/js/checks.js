@@ -17,7 +17,17 @@ var Checks = (function (B64, Claims, JsonText, Keys) {
   const COUNT = { 2: 'two', 3: 'three', 4: 'four', 5: 'five' };
   const count = (n) => COUNT[n] || String(n);
   const LEVELS = ['high', 'medium', 'info'];
-  const finding = (id, level, text, status) => (status ? { id, level, text, status: true } : { id, level, text });
+  /*
+   * Findings that make a verified signature meaningless, because anyone could
+   * have made it: the page then says "Verified, but unsafe".
+   */
+  const UNSAFE_VERIFY = ['key-confusion', 'secret-example', 'secret-short', 'rsa-weak'];
+  const finding = (id, level, text, status) => {
+    const f = { id, level, text };
+    if (status) f.status = true;
+    if (UNSAFE_VERIFY.includes(id)) f.unsafeVerify = true;
+    return f;
+  };
 
   /* Header fields that decide how a signature is checked. */
   const CRITICAL_FIELDS = ['alg', 'kid', 'crit', 'b64'];
@@ -313,7 +323,7 @@ var Checks = (function (B64, Claims, JsonText, Keys) {
     return out.map((f, i) => [f, i]).sort((a, b) => LEVELS.indexOf(a[0].level) - LEVELS.indexOf(b[0].level) || a[1] - b[1]).map(([f]) => f);
   }
 
-  return { LEVELS, CRITICAL_FIELDS, SECRET_BYTES, EXAMPLE_SECRETS, verifyRefusal, duplicates, algorithm, timeValues, secretStrength, looksLikeKey, keyConfusion, keyFields, critical, verifyUnsupported, LONG_LIFETIME, timeOrder, luhn, looksLikeCard, sensitiveData, RSA_MIN_BITS, keyStrength, findings };
+  return { LEVELS, UNSAFE_VERIFY, CRITICAL_FIELDS, SECRET_BYTES, EXAMPLE_SECRETS, verifyRefusal, duplicates, algorithm, timeValues, secretStrength, looksLikeKey, keyConfusion, keyFields, critical, verifyUnsupported, LONG_LIFETIME, timeOrder, luhn, looksLikeCard, sensitiveData, RSA_MIN_BITS, keyStrength, findings };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'),
   typeof Claims !== 'undefined' ? Claims : require('./claims.js'),
   typeof JsonText !== 'undefined' ? JsonText : require('./json.js'),

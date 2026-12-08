@@ -191,7 +191,10 @@
       setStatus('warn', 'Not active yet', at + 'This token becomes valid ' + (info ? info.rel + ' (' + info.local + ')' : '') + '. ' + sig, alerts);
     } else {
       const base = at + (isNum(p.exp) && timeInfo(p.exp) ? 'The token is well formed and expires ' + timeInfo(p.exp).rel + '.' : 'The token is well formed.');
-      if (sigState === 'ok') setStatus('verified', 'Verified', base + ' ' + sig, alerts);
+      // A verified signature means nothing if anyone could have made it.
+      const unsafe = sigState === 'ok' && (d.findings || []).some((f) => f.unsafeVerify);
+      if (unsafe) setStatus('unsafe', 'Verified, but unsafe', base + ' The signature matches this key, but anyone could have made it: see Security checks.', alerts);
+      else if (sigState === 'ok') setStatus('verified', 'Verified', base + ' ' + sig, alerts);
       else if (sigState === 'bad') setStatus('bad', 'Signature invalid', base + ' ' + sig, alerts);
       else setStatus('ok', 'Decoded', base + ' ' + sig, alerts);
     }

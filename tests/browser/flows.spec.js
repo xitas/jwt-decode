@@ -124,11 +124,17 @@ test('the risky examples in the sample menu each show their problem', async ({ p
   await expect(page.locator('#key')).toHaveValue('secret');
   await expect(findings).toContainText('The secret is a well-known example value');
   await expect(findings).toContainText('The secret is 6 bytes long, but HS256 needs at least 32.');
+  // It verifies, but with a secret anyone could guess that means nothing.
+  await expect(page.locator('#status')).toHaveAttribute('data-state', 'unsafe');
+  await expect(page.locator('#status .pill')).toHaveText('Verified, but unsafe');
+  expect(await page.locator('#status .pill').evaluate((e) => getComputedStyle(e, '::before').content)).toContain('⚠');
 
   await pick('key-confusion'); // makes an RSA key in the browser
   await expect(page.locator('#key')).toHaveValue(/^-----BEGIN PUBLIC KEY-----/);
   await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'ok');
   await expect(page.locator('#status .alert')).toHaveText([/algorithm confusion attack/]);
+  await expect(page.locator('#status .pill')).toHaveText('Verified, but unsafe');
+  await expect(page.locator('#status .msg')).toContainText('The signature matches this key, but anyone could have made it: see Security checks.');
 
   await pick('contradicting-times');
   await expect(findings).toContainText('becomes valid (nbf) only after it expires (exp)');
@@ -140,6 +146,7 @@ test('the risky examples in the sample menu each show their problem', async ({ p
   await pick('clean');
   await expect(findings).toHaveText('No problems found.');
   await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'ok');
+  await expect(page.locator('#status .pill')).toHaveText('Verified');
 });
 
 test('Copy puts the pretty JSON on the clipboard and shows feedback', async ({ page, context, browserName }) => {
@@ -190,7 +197,10 @@ test('verify box: secrets, Base64URL secrets and every kind of public key (Web C
   }
 
   await check('hs256 valid', undefined, 'ok');
-  // The status line says what the check found.
+  // The status line says what the check found. This secret is 28 bytes, too short for HS256.
+  await expect(page.locator('#status')).toHaveAttribute('data-state', 'unsafe');
+  await expect(page.locator('#status .pill')).toHaveText('Verified, but unsafe');
+  await check('rs256 valid', undefined, 'ok');
   await expect(page.locator('#status')).toHaveAttribute('data-state', 'verified');
   await expect(page.locator('#status .pill')).toHaveText('Verified');
   await expect(page.locator('#status .msg')).toHaveText('The token is well formed and expires in 2 hours 30 minutes. The signature is verified with this key.');

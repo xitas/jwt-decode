@@ -392,6 +392,17 @@ test('keyStrength: nothing for other algorithms, keys it cannot read, or key typ
   assert.deepStrictEqual(ks('ES256', rsaPem(1024)), [], 'an RSA key for ES: the verify box says it cannot be used');
 });
 
+test('findings that make a verified signature meaningless are flagged unsafeVerify', () => {
+  assert.deepStrictEqual(Checks.UNSAFE_VERIFY, ['key-confusion', 'secret-example', 'secret-short', 'rsa-weak']);
+  const hs = { header: { alg: 'HS256', kid: '../x' }, payload: { exp: 1780000000, password: 'x' } };
+  const f = Checks.findings(hs, { key: 'secret', now: 0 });
+  const flagged = f.filter((x) => x.unsafeVerify).map((x) => x.id).sort();
+  assert.deepStrictEqual(flagged, ['secret-example', 'secret-short']);
+  // Other High findings don't make the signature itself meaningless.
+  for (const x of f) if (!Checks.UNSAFE_VERIFY.includes(x.id)) assert.strictEqual(x.unsafeVerify, undefined, x.id);
+  assert.ok(Checks.findings(hs, { key: 'k'.repeat(32), now: 0 }).every((x) => !x.unsafeVerify));
+});
+
 test('several warnings come in a fixed order', () => {
   assert.deepStrictEqual(w({ alg: 'none' }, { nbf: 'soon', iat: 1780000000000 }), [NONE, NO_EXP, notNumber('nbf', 'string'), millis('iat')]);
   assert.deepStrictEqual(w({}, { exp: 2e12, nbf: 2e12, iat: 2e12 }), [NO_ALG, millis('exp'), millis('nbf'), millis('iat')]);
