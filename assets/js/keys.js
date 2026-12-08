@@ -1,7 +1,9 @@
 /*
- * Supported algorithms and reading PEM public keys.
+ * Supported algorithms, and reading keys: HMAC secrets, PEM public keys and
+ * JWKs. Everything is turned into SPKI (the "BEGIN PUBLIC KEY" format) bytes
+ * for Web Crypto, or secret bytes for HMAC.
  * Global: Keys. Pure: no DOM access, loaded in Node by the unit tests.
- * Needs: B64 (for UserError).
+ * Needs: B64 (Base64URL and UserError).
  */
 var Keys = (function (B64) {
   'use strict';
@@ -24,13 +26,152 @@ var Keys = (function (B64) {
     return m[1] === 'HS' ? 'secret' : 'public';
   }
 
+  /* ---------- DER: the binary format of keys and certificates ---------- */
+
+  /*
+   * One DER element at pos, which must end by limit: { tag, start, end }
+   * where start and end bound its contents. Throws on anything that doesn't
+   * fit. Every read moves forward and is checked against the bytes, so bad
+   * input can neither read past the end nor loop.
+   */
+  function derRead(der, pos, limit) {
+    if (pos + 2 > limit) throw new Error('DER: too short');
+    const tag = der[pos];
+    let len = der[pos + 1];
+    let start = pos + 2;
+    if (len & 0x80) {
+      const n = len & 0x7f;
+      if (n < 1 || n > 4 || start + n > limit) throw new Error('DER: bad length');
+      len = 0;
+      for (let i = 0; i < n; i++) len = len * 256 + der[start + i];
+      start += n;
+    }
+    if (start + len > limit) throw new Error('DER: too long');
+    return { tag, start, end: start + len };
+  }
+
+  /* Like derRead, but the element must have this tag. */
+  function derExpect(der, pos, limit, tag) {
+    const el = derRead(der, pos, limit);
+    if (el.tag !== tag) throw new Error('DER: expected tag ' + tag + ', found ' + el.tag);
+    return el;
+  }
+
+  /* A DER element with this tag around these content bytes. */
+  function derWrite(tag, content) {
+    const len = content.length;
+    let head;
+    if (len < 0x80) head = [tag, len];
+    else if (len < 0x100) head = [tag, 0x81, len];
+    else if (len < 0x10000) head = [tag, 0x82, len >> 8, len & 0xff];
+    else head = [tag, 0x83, len >> 16, (len >> 8) & 0xff, len & 0xff];
+    const out = new Uint8Array(head.length + len);
+    out.set(head, 0);
+    out.set(content, head.length);
+    return out;
+  }
+
+  function concat(...parts) {
+    const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let at = 0;
+    for (const p of parts) { out.set(p, at); at += p.length; }
+    return out;
+  }
+
+  const toHex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  const fromHex = (hex) => Uint8Array.from(hex.match(/../g), (h) => parseInt(h, 16));
+
+  /* A positive DER INTEGER: no extra leading zeros, and one zero byte if the top bit is set. */
+  function derUint(bytes) {
+    let s = 0;
+    while (s < bytes.length - 1 && bytes[s] === 0) s++;
+    const b = bytes.slice(s);
+    return derWrite(0x02, b[0] & 0x80 ? concat(Uint8Array.of(0), b) : b);
+  }
+
+  /* The bytes of a positive INTEGER's value, without leading zeros. */
+  function uintBytes(der, el) {
+    let s = el.start;
+    while (s < el.end - 1 && der[s] === 0) s++;
+    return der.slice(s, el.end);
+  }
+
+  /* Object identifiers (as hex DER bytes) for key types and named curves. */
+  const OID = {
+    RSA: '2a864886f70d010101',     // rsaEncryption
+    RSA_PSS: '2a864886f70d01010a', // RSASSA-PSS
+    EC: '2a8648ce3d0201',          // id-ecPublicKey
+    Ed25519: '2b6570',
+    Ed448: '2b6571'
+  };
+  const CURVE_OID = { 'P-256': '2a8648ce3d030107', 'P-384': '2b81040022', 'P-521': '2b81040023', secp256k1: '2b8104000a' };
+  const CURVE_BY_OID = Object.fromEntries(Object.entries(CURVE_OID).map(([k, v]) => [v, k]));
+  /* Bytes in each coordinate of an EC point, and in an OKP public key. */
+  const COORD_BYTES = { 'P-256': 32, 'P-384': 48, 'P-521': 66 };
+  const OKP_BYTES = { Ed25519: 32, Ed448: 57 };
+
+  /*
+   * Reads an SPKI public key: { type: 'RSA', bits, n, e } (n and e as bytes),
+   * { type: 'EC', curve, x, y } (curve is 'unknown' if it isn't named here,
+   * and x and y are missing for a compressed point), { type: 'OKP', curve, x }
+   * or { type: 'other' }. Returns null for anything it cannot read.
+   */
+  function parseSpki(der) {
+    try {
+      const spki = derExpect(der, 0, der.length, 0x30);
+      if (spki.end !== der.length) return null;
+      const algorithm = derExpect(der, spki.start, spki.end, 0x30);
+      const oid = derExpect(der, algorithm.start, algorithm.end, 0x06);
+      const oidHex = toHex(der.slice(oid.start, oid.end));
+      const bits = derExpect(der, algorithm.end, spki.end, 0x03);
+      if (der[bits.start] !== 0) return null; // "unused bits" must be 0 for keys
+      const key = der.slice(bits.start + 1, bits.end);
+      if (oidHex === OID.RSA || oidHex === OID.RSA_PSS) {
+        const rsa = derExpect(key, 0, key.length, 0x30);
+        const n = derExpect(key, rsa.start, rsa.end, 0x02);
+        const e = derExpect(key, n.end, rsa.end, 0x02);
+        const nb = uintBytes(key, n);
+        if (nb.length === 1 && nb[0] === 0) return null;
+        return { type: 'RSA', bits: (nb.length - 1) * 8 + nb[0].toString(2).length, n: nb, e: uintBytes(key, e) };
+      }
+      if (oidHex === OID.EC) {
+        const curveEl = derExpect(der, oid.end, algorithm.end, 0x06);
+        const curve = CURVE_BY_OID[toHex(der.slice(curveEl.start, curveEl.end))] || 'unknown';
+        const size = COORD_BYTES[curve];
+        if (size && key[0] === 4 && key.length === 1 + 2 * size) return { type: 'EC', curve, x: key.slice(1, 1 + size), y: key.slice(1 + size) };
+        return { type: 'EC', curve };
+      }
+      if (oidHex === OID.Ed25519 || oidHex === OID.Ed448) {
+        const curve = oidHex === OID.Ed25519 ? 'Ed25519' : 'Ed448';
+        if (key.length !== OKP_BYTES[curve]) return null;
+        return { type: 'OKP', curve, x: key };
+      }
+      return { type: 'other' };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /* What an SPKI key is, without its numbers: { type, bits } or { type, curve }, or null. */
+  function describe(der) {
+    const k = parseSpki(der);
+    if (!k) return null;
+    if (k.type === 'RSA') return { type: 'RSA', bits: k.bits };
+    if (k.type === 'EC' || k.type === 'OKP') return { type: k.type, curve: k.curve };
+    return { type: 'other' };
+  }
+
+  /* ---------- PEM ---------- */
+
+  const PRIVATE_PEM = 'That looks like a private key. Paste the public key instead, which starts with "-----BEGIN PUBLIC KEY-----".';
+
   /*
    * Returns the DER bytes of a "BEGIN PUBLIC KEY" (SPKI) PEM. Private keys,
    * certificates and PKCS#1 keys are rejected with a message saying what to
    * paste instead.
    */
   function pemToDer(pem) {
-    if (/PRIVATE KEY/.test(pem)) throw new UserError('That looks like a private key. Paste the public key instead, which starts with "-----BEGIN PUBLIC KEY-----".');
+    if (/PRIVATE KEY/.test(pem)) throw new UserError(PRIVATE_PEM);
     if (/BEGIN CERTIFICATE/.test(pem)) throw new UserError('That is a certificate. Paste the public key from it instead (for example with: openssl x509 -pubkey -noout).');
     if (/BEGIN RSA PUBLIC KEY/.test(pem)) throw new UserError('That is an older PKCS#1 key. Convert it to the "BEGIN PUBLIC KEY" format (for example with: openssl rsa -RSAPublicKey_in -pubout).');
     const m = /-----BEGIN PUBLIC KEY-----([\s\S]*?)-----END PUBLIC KEY-----/.exec(pem);
@@ -45,65 +186,132 @@ var Keys = (function (B64) {
     }
   }
 
-  /* Object identifiers (as hex DER bytes) for key types and named curves. */
-  const OID = {
-    '2a864886f70d010101': 'RSA',      // rsaEncryption
-    '2a864886f70d01010a': 'RSA',      // RSASSA-PSS
-    '2a8648ce3d0201': 'EC'            // id-ecPublicKey
-  };
-  const CURVE_OID = {
-    '2a8648ce3d030107': 'P-256',
-    '2b81040022': 'P-384',
-    '2b81040023': 'P-521',
-    '2b8104000a': 'secp256k1'
-  };
+  /* DER bytes as PEM text with the given label, for example "PUBLIC KEY", in lines of 64 characters. */
+  function toPem(der, label) {
+    let bin = '';
+    der.forEach((b) => { bin += String.fromCharCode(b); });
+    const body = btoa(bin).replace(/(.{64})/g, '$1\n').replace(/\n$/, '');
+    return '-----BEGIN ' + label + '-----\n' + body + '\n-----END ' + label + '-----\n';
+  }
+
+  /* ---------- JWK ---------- */
+
+  const PRIVATE_FIELDS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth'];
+
+  /* A Base64URL JWK field as bytes, or a UserError naming the field. */
+  function jwkBytes(jwk, field, what) {
+    const v = jwk[field];
+    let bytes;
+    try { bytes = typeof v === 'string' && v ? B64.toBytes(v) : null; } catch (e) { bytes = null; }
+    if (!bytes) throw new UserError('This ' + what + ' JWK needs "' + field + '" as Base64URL text.');
+    return bytes;
+  }
+
+  /* An SPKI key from the public fields of an RSA, EC or OKP JWK. Checks the fields; throws a UserError. */
+  function jwkToSpki(jwk) {
+    if (jwk.kty === 'RSA') {
+      const rsa = derWrite(0x30, concat(derUint(jwkBytes(jwk, 'n', 'RSA')), derUint(jwkBytes(jwk, 'e', 'RSA'))));
+      return derWrite(0x30, concat(derWrite(0x30, concat(derWrite(0x06, fromHex(OID.RSA)), Uint8Array.of(0x05, 0x00))), derWrite(0x03, concat(Uint8Array.of(0), rsa))));
+    }
+    if (jwk.kty === 'EC') {
+      const size = COORD_BYTES[jwk.crv];
+      if (!size) throw new UserError('This page can\'t use EC keys on curve ' + JSON.stringify(jwk.crv) + '. It supports P-256, P-384 and P-521.');
+      const x = jwkBytes(jwk, 'x', 'EC');
+      const y = jwkBytes(jwk, 'y', 'EC');
+      if (x.length !== size || y.length !== size) throw new UserError('This EC JWK\'s "x" and "y" should be ' + size + ' bytes each for ' + jwk.crv + '.');
+      const algorithm = derWrite(0x30, concat(derWrite(0x06, fromHex(OID.EC)), derWrite(0x06, fromHex(CURVE_OID[jwk.crv]))));
+      return derWrite(0x30, concat(algorithm, derWrite(0x03, concat(Uint8Array.of(0, 4), x, y))));
+    }
+    if (jwk.kty === 'OKP') {
+      const size = OKP_BYTES[jwk.crv];
+      if (!size) throw new UserError('This page can\'t use OKP keys on curve ' + JSON.stringify(jwk.crv) + '. It supports Ed25519 and Ed448.');
+      const x = jwkBytes(jwk, 'x', 'OKP');
+      if (x.length !== size) throw new UserError('This OKP JWK\'s "x" should be ' + size + ' bytes for ' + jwk.crv + '.');
+      return derWrite(0x30, concat(derWrite(0x30, derWrite(0x06, fromHex(OID[jwk.crv]))), derWrite(0x03, concat(Uint8Array.of(0), x))));
+    }
+    throw new UserError('This page can\'t use JWKs of type ' + JSON.stringify(jwk.kty) + '.');
+  }
+
+  /* The public JWK for an SPKI key ({ kty, ... } with only the public fields), or null if it can't be written as one. */
+  function spkiToJwk(der) {
+    const k = parseSpki(der);
+    if (!k) return null;
+    if (k.type === 'RSA') return { kty: 'RSA', n: B64.fromBytes(k.n), e: B64.fromBytes(k.e) };
+    if (k.type === 'EC' && k.x) return { kty: 'EC', crv: k.curve, x: B64.fromBytes(k.x), y: B64.fromBytes(k.y) };
+    if (k.type === 'OKP') return { kty: 'OKP', crv: k.curve, x: B64.fromBytes(k.x) };
+    return null;
+  }
+
+  const KTY_NAME = { RSA: 'an RSA key', EC: 'an EC key', OKP: 'an OKP key', oct: 'a secret (oct) key' };
 
   /*
-   * Reads just enough of an SPKI public key (DER bytes from pemToDer) to say
-   * what it is: { type: 'RSA', bits }, { type: 'EC', curve } or
-   * { type: 'other' }. Returns null for anything it cannot read. Every length
-   * is checked against the bytes, so a broken key cannot read past the end.
+   * Why this JWK can't check a token signed with alg, or null if it can:
+   * a different key type or curve, or an alg, use or key_ops that says it is
+   * for something else.
    */
-  function describe(der) {
-    const hex = (from, to) => Array.from(der.slice(from, to), (b) => b.toString(16).padStart(2, '0')).join('');
-    // One DER element at pos: its tag and where its contents start and end.
-    const read = (pos, tag, limit) => {
-      if (pos + 2 > limit || der[pos] !== tag) throw new Error('unexpected element');
-      let len = der[pos + 1];
-      let start = pos + 2;
-      if (len & 0x80) {
-        const n = len & 0x7f;
-        if (n < 1 || n > 4 || start + n > limit) throw new Error('bad length');
-        len = 0;
-        for (let i = 0; i < n; i++) len = len * 256 + der[start + i];
-        start += n;
-      }
-      if (start + len > limit) throw new Error('too long');
-      return { start, end: start + len };
-    };
+  function jwkMismatch(jwk, alg) {
+    const m = ALG.exec(alg) || [];
+    const need = { HS: 'oct', RS: 'RSA', PS: 'RSA', ES: 'EC' }[m[1]];
+    if (need && jwk.kty !== need) return 'This is ' + (KTY_NAME[jwk.kty] || 'a ' + JSON.stringify(jwk.kty) + ' key') + ', but ' + alg + ' needs ' + KTY_NAME[need] + '.';
+    if (m[1] === 'ES' && jwk.crv !== CURVES[m[2]]) return 'This key is on curve ' + jwk.crv + ', but ' + alg + ' needs ' + CURVES[m[2]] + '.';
+    if (jwk.alg !== undefined && jwk.alg !== alg) return 'This key is marked for ' + JSON.stringify(jwk.alg) + ' (its "alg"), but the token uses ' + alg + '.';
+    if (jwk.use !== undefined && jwk.use !== 'sig') return 'This key is marked for ' + (jwk.use === 'enc' ? 'encryption' : JSON.stringify(jwk.use)) + ' (its "use"), not for checking signatures.';
+    if (jwk.key_ops !== undefined && !(Array.isArray(jwk.key_ops) && jwk.key_ops.includes('verify'))) return 'This key\'s "key_ops" don\'t include "verify", so it isn\'t for checking signatures.';
+    return null;
+  }
+
+  /*
+   * One JWK, checked for the token's alg: { jwk, spki } for a public key, or
+   * { jwk, secret } for an oct key (an HMAC secret in "k"). Private keys,
+   * missing or broken fields and keys meant for something else are refused
+   * with a UserError.
+   */
+  function readJwk(jwk, alg) {
+    if (jwk === null || typeof jwk !== 'object' || Array.isArray(jwk) || typeof jwk.kty !== 'string') {
+      throw new UserError('A JWK must be a JSON object with a "kty" field.');
+    }
+    if (jwk.kty !== 'oct') {
+      const priv = PRIVATE_FIELDS.filter((f) => f in jwk);
+      if (priv.length) throw new UserError('That looks like a private key: the JWK has private fields (' + priv.join(', ') + '). Paste the public key instead.');
+    }
+    const problem = jwkMismatch(jwk, alg);
+    if (problem) throw new UserError(problem);
+    if (jwk.kty === 'oct') return { jwk, secret: jwkBytes(jwk, 'k', 'oct') };
+    return { jwk, spki: jwkToSpki(jwk) };
+  }
+
+  /* ---------- Reading what was pasted ---------- */
+
+  /*
+   * The text in the key box, read for a token: { source, keys: [{ label,
+   * kid, jwk?, spki?, secret? }], note }. source is "pem" or "jwk". Throws a
+   * UserError saying what is wrong.
+   */
+  function readKey(text, alg) {
+    const t = text.trim();
+    if (t.startsWith('{')) {
+      let value;
+      try { value = JSON.parse(t); } catch (e) { throw new UserError('The key looks like JSON, but it isn\'t valid JSON.'); }
+      if (value && Array.isArray(value.keys)) throw new UserError('Key sets (JWKS) are not supported yet. Paste a single JWK.');
+      const key = readJwk(value, alg);
+      return { source: 'jwk', keys: [{ label: 'the key', kid: typeof value.kid === 'string' ? value.kid : undefined, ...key }], note: '' };
+    }
+    return { source: 'pem', keys: [{ label: 'the key', spki: pemToDer(text) }], note: '' };
+  }
+
+  /* True if the text is a JWK or JWK set holding a secret (oct) key, which an HS token reads as a key rather than as text. */
+  function isSecretJwk(text) {
+    const t = text.trim();
+    if (!t.startsWith('{')) return false;
     try {
-      const spki = read(0, 0x30, der.length);
-      const algorithm = read(spki.start, 0x30, spki.end);
-      const oid = read(algorithm.start, 0x06, algorithm.end);
-      const type = OID[hex(oid.start, oid.end)];
-      if (type === 'EC') {
-        const curve = read(oid.end, 0x06, algorithm.end);
-        return { type: 'EC', curve: CURVE_OID[hex(curve.start, curve.end)] || 'unknown' };
-      }
-      if (type === 'RSA') {
-        const bits = read(algorithm.end, 0x03, spki.end);
-        const rsa = read(bits.start + 1, 0x30, bits.end); // skip the "unused bits" byte
-        const n = read(rsa.start, 0x02, rsa.end);
-        let s = n.start;
-        while (s < n.end && der[s] === 0) s++; // leading zero bytes keep the number positive
-        if (s === n.end) return null;
-        return { type: 'RSA', bits: (n.end - s - 1) * 8 + der[s].toString(2).length };
-      }
-      return { type: 'other' };
+      const v = JSON.parse(t);
+      return v !== null && (v.kty === 'oct' || (Array.isArray(v.keys) && v.keys.some((k) => k && k.kty === 'oct')));
     } catch (e) {
-      return null;
+      return false;
     }
   }
+
+  /* ---------- HMAC secrets ---------- */
 
   /* How an HMAC secret can be written in the key box. */
   const SECRET_ENCODINGS = ['text', 'base64', 'hex'];
@@ -135,15 +343,11 @@ var Keys = (function (B64) {
     return bytes;
   }
 
-  /* DER bytes as PEM text with the given label, for example "PUBLIC KEY", in lines of 64 characters. */
-  function toPem(der, label) {
-    let bin = '';
-    der.forEach((b) => { bin += String.fromCharCode(b); });
-    const body = btoa(bin).replace(/(.{64})/g, '$1\n').replace(/\n$/, '');
-    return '-----BEGIN ' + label + '-----\n' + body + '\n-----END ' + label + '-----\n';
-  }
-
-  return { ALG, CURVES, SECRET_ENCODINGS, kind, secretBytes, pemToDer, describe, toPem };
+  return {
+    ALG, CURVES, SECRET_ENCODINGS, PRIVATE_FIELDS, kind, secretBytes,
+    derRead, derWrite, parseSpki, describe, pemToDer, toPem,
+    jwkToSpki, spkiToJwk, jwkMismatch, readJwk, readKey, isSecretJwk
+  };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'));
 
 if (typeof module !== 'undefined' && module.exports) module.exports = Keys;

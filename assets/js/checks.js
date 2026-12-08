@@ -135,7 +135,8 @@ var Checks = (function (B64, Claims, JsonText, Keys) {
     if (!t.startsWith('{')) return false;
     let v;
     try { v = JSON.parse(t); } catch (e) { return false; }
-    const isJwk = (o) => o !== null && typeof o === 'object' && typeof o.kty === 'string';
+    // An oct JWK is an HMAC secret, so it is not a public key.
+    const isJwk = (o) => o !== null && typeof o === 'object' && typeof o.kty === 'string' && o.kty !== 'oct';
     return isJwk(v) || (v !== null && Array.isArray(v.keys) && v.keys.some(isJwk));
   }
 
@@ -299,7 +300,7 @@ var Checks = (function (B64, Claims, JsonText, Keys) {
     const alg = d.header.alg;
     if (Keys.kind(alg) !== 'public' || !ctx.key) return [];
     let info;
-    try { info = Keys.describe(Keys.pemToDer(ctx.key)); } catch (e) { return []; } // the verify box explains keys it can't read
+    try { info = Keys.describe(Keys.readKey(ctx.key, alg).keys[0].spki); } catch (e) { return []; } // the verify box explains keys it can't read
     if (!info) return [];
     if (info.type === 'RSA' && /^(RS|PS)/.test(alg) && info.bits < RSA_MIN_BITS) {
       return [finding('rsa-weak', 'high', 'The RSA key is ' + info.bits + ' bits. Keys under ' + RSA_MIN_BITS + ' bits can be broken; use ' + RSA_MIN_BITS + ' bits or more.')];

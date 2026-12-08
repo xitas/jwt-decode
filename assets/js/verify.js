@@ -11,8 +11,14 @@ var Verify = (function (B64, Keys) {
   const enc = new TextEncoder();
 
   /* Resolves to true or false, or rejects with a UserError explaining why it could not check. */
-  /* encoding: how an HMAC secret is written, see Keys.secretBytes (default "text"). */
-  async function checkSignature(d, keyText, encoding) {
+  /*
+   * Checks the token's signature with the key text: { ok, used, tried },
+   * where used names the key that verified it (useful when a key set holds
+   * several) and tried is how many keys were tried. Rejects with a
+   * UserError explaining why it could not check. encoding: how an HMAC
+   * secret is written, see Keys.secretBytes (default "text").
+   */
+  async function checkDetailed(d, keyText, encoding) {
     const alg = d.header.alg;
     const m = Keys.ALG.exec(typeof alg === 'string' ? alg : '');
     if (!m) throw new UserError('Signature checks are not supported for alg "' + alg + '". Supported: HS, RS, PS and ES with 256, 384 or 512.');
@@ -26,21 +32,20 @@ var Verify = (function (B64, Keys) {
     try { sig = B64.toBytes(d.parts[2]); } catch (e) { throw new UserError('The signature is not valid Base64URL text.'); }
     if (!sig.length) throw new UserError('This token has no signature to check.');
 
-    try {
+    /* One key (secret bytes, or SPKI bytes) against the signature. */
+    async function verifyWith(key) {
       if (type === 'HS') {
-        let raw;
-        raw = Keys.secretBytes(keyText, encoding || 'text');
-        const key = await crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash }, false, ['verify']);
-        return crypto.subtle.verify('HMAC', key, sig, data);
+        const k = await crypto.subtle.importKey('raw', key.secret, { name: 'HMAC', hash }, false, ['verify']);
+        return crypto.subtle.verify('HMAC', k, sig, data);
       }
-      const der = Keys.pemToDer(keyText);
+      const der = key.spki;
       if (type === 'RS') {
-        const key = await crypto.subtle.importKey('spki', der, { name: 'RSASSA-PKCS1-v1_5', hash }, false, ['verify']);
-        return crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, sig, data);
+        const k = await crypto.subtle.importKey('spki', der, { name: 'RSASSA-PKCS1-v1_5', hash }, false, ['verify']);
+        return crypto.subtle.verify('RSASSA-PKCS1-v1_5', k, sig, data);
       }
       if (type === 'PS') {
-        const key = await crypto.subtle.importKey('spki', der, { name: 'RSA-PSS', hash }, false, ['verify']);
-        return crypto.subtle.verify({ name: 'RSA-PSS', saltLength: Number(bits) / 8 }, key, sig, data);
+        const k = await crypto.subtle.importKey('spki', der, { name: 'RSA-PSS', hash }, false, ['verify']);
+        return crypto.subtle.verify({ name: 'RSA-PSS', saltLength: Number(bits) / 8 }, k, sig, data);
       }
       // Browsers disagree about a key on another curve: Chromium refuses it,
       // Firefox imports it and reports a bad signature. Say why, the same everywhere.
@@ -48,12 +53,31 @@ var Verify = (function (B64, Keys) {
       if (info && info.type === 'EC' && info.curve !== Keys.CURVES[bits]) {
         throw new UserError('This key is on curve ' + info.curve + ', but ' + alg + ' needs ' + Keys.CURVES[bits] + '.');
       }
-      const key = await crypto.subtle.importKey('spki', der, { name: 'ECDSA', namedCurve: Keys.CURVES[bits] }, false, ['verify']);
-      return crypto.subtle.verify({ name: 'ECDSA', hash }, key, sig, data);
-    } catch (e) {
-      if (e instanceof UserError) throw e;
-      throw new UserError('This key cannot be used with ' + alg + '. Check that the key type matches the algorithm.');
+      const k = await crypto.subtle.importKey('spki', der, { name: 'ECDSA', namedCurve: Keys.CURVES[bits] }, false, ['verify']);
+      return crypto.subtle.verify({ name: 'ECDSA', hash }, k, sig, data);
     }
+
+    // An HS secret is the text itself, unless it is a JWK holding an oct key.
+    const keys = type === 'HS' && !Keys.isSecretJwk(keyText)
+      ? [{ label: 'the secret', secret: Keys.secretBytes(keyText, encoding || 'text') }]
+      : Keys.readKey(keyText, alg).keys;
+    for (const key of keys) {
+      let ok;
+      try {
+        ok = await verifyWith(key);
+      } catch (e) {
+        if (keys.length > 1) continue; // in a key set, try the next key
+        if (e instanceof UserError) throw e;
+        throw new UserError('This key cannot be used with ' + alg + '. Check that the key type matches the algorithm.');
+      }
+      if (ok) return { ok: true, used: key.label, tried: keys.length };
+    }
+    return { ok: false, used: null, tried: keys.length };
+  }
+
+  /* Resolves to true or false, or rejects with a UserError explaining why it could not check. */
+  async function checkSignature(d, keyText, encoding) {
+    return (await checkDetailed(d, keyText, encoding)).ok;
   }
 
   /* The sample's claims, valid for an hour from now. */
@@ -130,7 +154,7 @@ var Verify = (function (B64, Keys) {
     }
   }
 
-  return { SAMPLE_KINDS: Object.keys(SAMPLES), checkSignature, makeSample };
+  return { SAMPLE_KINDS: Object.keys(SAMPLES), checkDetailed, checkSignature, makeSample };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'),
   typeof Keys !== 'undefined' ? Keys : require('./keys.js'));
 

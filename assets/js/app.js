@@ -307,12 +307,12 @@
     const kind = keyKind();
     const isHmac = kind === 'secret';
     el.keyLabel.hidden = el.key.hidden = el.keyHint.hidden = kind in NO_KEY;
-    el.keyLabel.textContent = isHmac ? 'Secret' : 'Public key (PEM)';
+    el.keyLabel.textContent = isHmac ? 'Secret' : 'Public key (PEM or JWK)';
     el.key.placeholder = isHmac ? 'Enter the secret used to sign the token' : '-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----';
     el.encodingRow.hidden = !(cur && isHmac);
     el.keyHint.textContent = isHmac
-      ? 'The secret is used exactly as typed, including spaces.'
-      : 'Paste the public key, never the private key. Use the "BEGIN PUBLIC KEY" format.';
+      ? 'As text, the secret is used exactly as typed, including spaces. An oct JWK works too.'
+      : 'Paste the public key, never the private key: a "BEGIN PUBLIC KEY" PEM or a JWK.';
   }
 
   function setVerify(state, text) {

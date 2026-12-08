@@ -40,7 +40,7 @@ test('paste and decode: header, payload, claims, parts and signature', async ({ 
   // Each <dt> is the label followed by the claim name in <code>.
   await expect(page.locator('#claims dt')).toHaveText(['Issueriss', 'Subjectsub', 'Audienceaud', 'Expiresexp', 'Not valid beforenbf', 'Issued atiat', 'Token IDjti']);
   await expect(page.locator('#claims dd').nth(2)).toHaveText('my-app, admin-api');
-  await expect(page.locator('#keyLabel')).toHaveText('Public key (PEM)');
+  await expect(page.locator('#keyLabel')).toHaveText('Public key (PEM or JWK)');
   await expect(page.locator('#verifyAlg')).toHaveText('alg: RS256');
   await expect(page.locator('#encodingRow')).toBeHidden();
   await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'idle');

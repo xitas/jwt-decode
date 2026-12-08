@@ -86,7 +86,9 @@ test('describe: key type, RSA size and EC curve from the public key', () => {
   assert.deepStrictEqual(Keys.describe(der(gen('rsa-pss', { modulusLength: 2048 }))), { type: 'RSA', bits: 2048 });
   assert.deepStrictEqual(Keys.describe(der(ec)), { type: 'EC', curve: 'P-384' });
   assert.deepStrictEqual(Keys.describe(der(gen('ec', { namedCurve: 'secp256k1' }))), { type: 'EC', curve: 'secp256k1' });
-  assert.deepStrictEqual(Keys.describe(der(gen('ed25519'))), { type: 'other' });
+  assert.deepStrictEqual(Keys.describe(der(gen('ed25519'))), { type: 'OKP', curve: 'Ed25519' });
+  assert.deepStrictEqual(Keys.describe(der(gen('ed448'))), { type: 'OKP', curve: 'Ed448' });
+  assert.deepStrictEqual(Keys.describe(der(gen('x25519'))), { type: 'other' });
 });
 
 test('describe: broken or cut-off keys give null, never an error or a wrong answer', () => {
