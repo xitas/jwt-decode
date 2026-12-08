@@ -129,6 +129,30 @@ test('without Web Crypto (an insecure page) the check explains why', async () =>
   assert.strictEqual(unsigned.key, '');
 });
 
+test('every sample in the menu shows the problem it is named after', async () => {
+  assert.deepStrictEqual(Verify.SAMPLE_KINDS, ['clean', 'none-disguised', 'weak-secret', 'key-confusion', 'contradicting-times', 'duplicate-alg']);
+  const expected = {
+    clean: { ids: [], verify: OK },
+    'none-disguised': { ids: ['none-disguised'], verify: null },
+    'weak-secret': { ids: ['secret-example', 'secret-short'], verify: OK },
+    'key-confusion': { ids: ['key-confusion'], verify: OK },
+    'contradicting-times': { ids: ['nbf-after-exp', 'exp-before-iat', 'iat-future'], verify: OK },
+    'duplicate-alg': { ids: ['duplicate-critical', 'alg-none'], verify: null }
+  };
+  for (const kind of Verify.SAMPLE_KINDS) {
+    const s = await Verify.makeSample(kind);
+    const d = Jwt.decode(s.token);
+    assert.ok(d.header, kind);
+    const ids = Checks.findings(d, { key: s.key, keyIsB64: s.b64 }).map((f) => f.id);
+    assert.deepStrictEqual(ids.sort(), expected[kind].ids.slice().sort(), kind);
+    if (expected[kind].verify) assert.strictEqual(await result(d, s.key, s.b64), expected[kind].verify, kind);
+  }
+  // Duplicate alg: refused before any check; none in disguise: no signature.
+  assert.match(Checks.verifyRefusal(Jwt.decode((await Verify.makeSample('duplicate-alg')).token)), /two alg values/);
+  assert.strictEqual((await Verify.makeSample('none-disguised')).token.split('.')[2], '');
+  await assert.rejects(Verify.makeSample('nope'), /unknown sample/);
+});
+
 test('the sample is signed with a strong secret made for each load, and has no findings', async () => {
   const sample = await Verify.makeSample();
   const d = Jwt.decode(sample.token);

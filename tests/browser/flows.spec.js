@@ -69,9 +69,19 @@ test('sample and Clear, by mouse and keyboard', async ({ page }) => {
   await expect(page.locator('#claimsPane')).toBeHidden();
   await expect(page.locator('#verifyResult')).toHaveText('Decode a token first, then enter a key to check the signature.');
 
-  // Load sample by keyboard, then Tab moves through the controls in page order.
+  // Load sample by keyboard: Space opens the menu on its first item, the
+  // arrow keys move, Enter picks; focus returns to the button.
   await page.locator('#btnSample').focus();
   await page.keyboard.press('Space');
+  await expect(page.locator('#sampleMenu')).toBeVisible();
+  await expect(page.locator('#btnSample')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('[data-sample="clean"]')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('[data-sample="none-disguised"]')).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#sampleMenu')).toBeHidden();
+  await expect(page.locator('#btnSample')).toBeFocused();
   await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'ok');
   await expect(page.locator('#key')).toHaveValue(/^[A-Za-z0-9_-]{43}$/);
   await page.keyboard.press('Tab');
@@ -83,8 +93,53 @@ test('sample and Clear, by mouse and keyboard', async ({ page }) => {
   await page.locator('#btnClear').click();
   await expect(page.locator('#status')).toHaveAttribute('data-state', 'empty');
   await page.locator('#btnSample').click();
+  await page.locator('[data-sample="clean"]').click();
   await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'ok');
   await expect(page.locator('#b64')).toBeChecked();
+
+  // Escape, or a click elsewhere, closes the menu without loading anything.
+  await page.locator('#btnSample').click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#sampleMenu')).toBeHidden();
+  await expect(page.locator('#btnSample')).toBeFocused();
+  await page.locator('#btnSample').click();
+  await page.locator('h1').click();
+  await expect(page.locator('#sampleMenu')).toBeHidden();
+  await expect(page.locator('#btnSample')).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('the risky examples in the sample menu each show their problem', async ({ page }) => {
+  await openApp(page, '/');
+  const pick = async (kind) => {
+    await page.locator('#btnSample').click();
+    await page.locator('[data-sample="' + kind + '"]').click();
+  };
+  const findings = page.locator('#findings');
+
+  await pick('none-disguised');
+  await expect(page.locator('#status .alert')).toHaveText([/^The algorithm is "NoNe", a disguised "none"/]);
+  await expect(page.locator('#verifyResult')).toHaveText('This token has no signature.');
+
+  await pick('weak-secret');
+  await expect(page.locator('#key')).toHaveValue('secret');
+  await expect(findings).toContainText('The secret is a well-known example value');
+  await expect(findings).toContainText('The secret is 6 bytes long, but HS256 needs at least 32.');
+
+  await pick('key-confusion'); // makes an RSA key in the browser
+  await expect(page.locator('#key')).toHaveValue(/^-----BEGIN PUBLIC KEY-----/);
+  await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'ok');
+  await expect(page.locator('#status .alert')).toHaveText([/algorithm confusion attack/]);
+
+  await pick('contradicting-times');
+  await expect(findings).toContainText('becomes valid (nbf) only after it expires (exp)');
+  await expect(findings).toContainText('expires (exp) before it was issued (iat)');
+
+  await pick('duplicate-alg');
+  await expect(page.locator('#verifyResult')).toHaveText(/^This token has two alg values, so it can't be verified safely\./);
+
+  await pick('clean');
+  await expect(findings).toHaveText('No problems found.');
+  await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'ok');
 });
 
 test('Copy puts the pretty JSON on the clipboard and shows feedback', async ({ page, context, browserName }) => {
@@ -270,6 +325,7 @@ test('an error never leaves the previous token on screen', async ({ page }) => {
 
   // A failure while showing a good token also resets everything.
   await page.locator('#btnSample').click();
+  await page.locator('[data-sample="clean"]').click();
   await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'ok');
   await page.evaluate(() => { window.Highlight.json = () => { throw new Error('simulated failure'); }; });
   await page.locator('#token').fill(byName('rs256 valid').token);

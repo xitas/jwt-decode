@@ -105,7 +105,15 @@ var Keys = (function (B64) {
     }
   }
 
-  return { ALG, CURVES, kind, pemToDer, describe };
+  /* DER bytes as PEM text with the given label, for example "PUBLIC KEY", in lines of 64 characters. */
+  function toPem(der, label) {
+    let bin = '';
+    der.forEach((b) => { bin += String.fromCharCode(b); });
+    const body = btoa(bin).replace(/(.{64})/g, '$1\n').replace(/\n$/, '');
+    return '-----BEGIN ' + label + '-----\n' + body + '\n-----END ' + label + '-----\n';
+  }
+
+  return { ALG, CURVES, kind, pemToDer, describe, toPem };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'));
 
 if (typeof module !== 'undefined' && module.exports) module.exports = Keys;

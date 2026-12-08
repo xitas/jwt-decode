@@ -97,6 +97,14 @@ test('describe: broken or cut-off keys give null, never an error or a wrong answ
   }
 });
 
+test('toPem writes DER as PEM in 64-character lines, which pemToDer reads back', () => {
+  const der = new Uint8Array(rsa.publicKey.export({ type: 'spki', format: 'der' }));
+  const pem = Keys.toPem(der, 'PUBLIC KEY');
+  assert.strictEqual(pem, rsa.publicKey.export({ type: 'spki', format: 'pem' }));
+  assert.deepStrictEqual(Keys.pemToDer(pem), der);
+  assert.strictEqual(Keys.toPem(Uint8Array.of(1, 2, 3), 'X'), '-----BEGIN X-----\nAQID\n-----END X-----\n');
+});
+
 test('supported algorithms and curves', () => {
   for (const kind of ['HS', 'RS', 'PS', 'ES']) {
     for (const bits of ['256', '384', '512']) assert.deepStrictEqual(Keys.ALG.exec(kind + bits).slice(1), [kind, bits]);

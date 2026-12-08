@@ -154,6 +154,21 @@ h2.title { margin: 0; }
 .meta { font-size: 12px; color: var(--muted); font-family: var(--font-code); }
 .actions { display: flex; gap: 6px; }
 
+/* Load sample menu */
+.menu { position: relative; }
+/* The pane holding the menu lets it hang over the panes below; its head keeps the rounded corners itself. */
+.pane.has-menu { overflow: visible; }
+.pane.has-menu > .pane-head { border-radius: 7px 7px 0 0; }
+.menu-list {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 13em;
+  list-style: none; margin: 0; padding: 4px; display: flex; flex-direction: column; gap: 2px;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px;
+}
+.menu-list button { width: 100%; text-align: left; border: 0; background: transparent; height: 30px; }
+.menu-list button:hover, .menu-list button:focus-visible { background: var(--surface-2); }
+.menu-sep { height: 1px; margin: 4px 0; background: var(--line); }
+.menu-note { padding: 2px 12px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+
 /* Controls */
 button {
   font: inherit; font-size: 13px; font-weight: 500;

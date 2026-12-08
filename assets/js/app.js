@@ -12,7 +12,7 @@
 
   const el = {
     token: $('token'), parts: $('parts'), status: $('status'), findings: $('findings'),
-    btnSample: $('btnSample'), btnClear: $('btnClear'),
+    btnSample: $('btnSample'), sampleMenu: $('sampleMenu'), btnClear: $('btnClear'),
     headerOut: $('headerOut').querySelector('code'), payloadOut: $('payloadOut').querySelector('code'), sigOut: $('sigOut').querySelector('code'),
     sigMeta: $('sigMeta'), claimsPane: $('claimsPane'), claims: $('claims'),
     copyHeader: $('copyHeader'), copyPayload: $('copyPayload'),
@@ -348,8 +348,8 @@
   }
 
   /* ---------- Sample ---------- */
-  async function loadSample() {
-    const sample = await Verify.makeSample();
+  async function loadSample(kind) {
+    const sample = await Verify.makeSample(kind);
     el.token.value = sample.token;
     el.key.value = sample.key;
     el.b64.checked = sample.b64;
@@ -391,7 +391,41 @@
   el.skew.addEventListener('change', refreshTimes);
   el.checkAt.addEventListener('input', refreshTimes);
   el.checkNow.addEventListener('click', () => { el.checkAt.value = ''; refreshTimes(); });
-  el.btnSample.addEventListener('click', loadSample);
+  /* ---------- Sample menu ---------- */
+  // A menu button: Enter, Space or a click opens it with focus on the first
+  // item; arrow keys, Home and End move; Escape closes it; Tab or a click
+  // elsewhere closes it too.
+  const menuItems = () => Array.from(el.sampleMenu.querySelectorAll('[role="menuitem"]'));
+  function openMenu() {
+    el.sampleMenu.hidden = false;
+    el.btnSample.setAttribute('aria-expanded', 'true');
+    menuItems()[0].focus();
+  }
+  function closeMenu(focusButton) {
+    if (el.sampleMenu.hidden) return;
+    el.sampleMenu.hidden = true;
+    el.btnSample.setAttribute('aria-expanded', 'false');
+    if (focusButton) el.btnSample.focus();
+  }
+  el.btnSample.addEventListener('click', () => (el.sampleMenu.hidden ? openMenu() : closeMenu(false)));
+  el.sampleMenu.addEventListener('click', (e) => {
+    const item = e.target.closest('[data-sample]');
+    if (!item) return;
+    closeMenu(true);
+    loadSample(item.dataset.sample);
+  });
+  el.sampleMenu.addEventListener('keydown', (e) => {
+    const items = menuItems();
+    const i = items.indexOf(document.activeElement);
+    const go = (n) => { e.preventDefault(); items[(n + items.length) % items.length].focus(); };
+    if (e.key === 'ArrowDown') go(i + 1);
+    else if (e.key === 'ArrowUp') go(i - 1);
+    else if (e.key === 'Home') go(0);
+    else if (e.key === 'End') go(items.length - 1);
+    else if (e.key === 'Escape') { e.preventDefault(); closeMenu(true); }
+    else if (e.key === 'Tab') closeMenu(false);
+  });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.menu')) closeMenu(false); });
   el.btnClear.addEventListener('click', () => { el.token.value = ''; el.key.value = ''; update(); el.token.focus(); });
   el.copyHeader.addEventListener('click', () => copyText(el.copyHeader, headerText, el.headerOut));
   el.copyPayload.addEventListener('click', () => copyText(el.copyPayload, payloadText, el.payloadOut));

@@ -58,11 +58,23 @@
 
     <div class="layout">
       <div class="col">
-        <section class="pane" aria-label="Encoded token">
+        <section class="pane has-menu" aria-label="Encoded token">
           <div class="pane-head">
             <label class="title" for="token">Encoded token</label>
             <div class="actions">
-              <button id="btnSample" type="button">Load sample</button>
+              <div class="menu">
+                <button id="btnSample" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="sampleMenu">Load sample <span aria-hidden="true">&#9662;</span></button>
+                <ul id="sampleMenu" class="menu-list" role="menu" aria-labelledby="btnSample" hidden>
+                  <li role="none"><button type="button" role="menuitem" data-sample="clean">Clean sample</button></li>
+                  <li role="separator" class="menu-sep"></li>
+                  <li role="none" class="menu-note" aria-hidden="true">Risky examples</li>
+                  <li role="none"><button type="button" role="menuitem" data-sample="none-disguised">"none" in disguise</button></li>
+                  <li role="none"><button type="button" role="menuitem" data-sample="weak-secret">Weak secret</button></li>
+                  <li role="none"><button type="button" role="menuitem" data-sample="key-confusion">Key confusion</button></li>
+                  <li role="none"><button type="button" role="menuitem" data-sample="contradicting-times">Contradicting times</button></li>
+                  <li role="none"><button type="button" role="menuitem" data-sample="duplicate-alg">Duplicate alg</button></li>
+                </ul>
+              </div>
               <button id="btnClear" type="button">Clear</button>
             </div>
           </div>

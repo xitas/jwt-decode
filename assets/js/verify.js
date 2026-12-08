@@ -55,16 +55,9 @@ var Verify = (function (B64, Keys) {
     }
   }
 
-  /*
-   * A sample token valid for an hour, signed with a strong secret made for
-   * this load only: 32 random bytes, shown as Base64URL. Returns
-   * { token, key, b64 } so the page can fill in the secret and the check
-   * works right away, with no findings.
-   */
-  async function makeSample() {
-    const now = Math.floor(Date.now() / 1000);
-    const header = { alg: 'HS256', typ: 'JWT' };
-    const payload = {
+  /* The sample's claims, valid for an hour from now. */
+  function sampleClaims(now) {
+    return {
       iss: 'https://auth.example.com',
       sub: 'user_8142',
       aud: 'my-app',
@@ -76,20 +69,67 @@ var Verify = (function (B64, Keys) {
       exp: now + 3600,
       jti: 'a7c1e5d2-90b4-4c3e-8f21-6d5b7e0c1a44'
     };
-    const part = (o) => B64.fromBytes(enc.encode(JSON.stringify(o)));
-    const signingInput = part(header) + '.' + part(payload);
+  }
+
+  /* Header and payload JSON text, as written, to a signing input. */
+  const signingInput = (header, payload) => B64.fromBytes(enc.encode(header)) + '.' + B64.fromBytes(enc.encode(payload));
+
+  async function hmac(secretBytes, input) {
+    const key = await crypto.subtle.importKey('raw', secretBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    return B64.fromBytes(new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(input))));
+  }
+
+  /* Signed with a strong secret made for this load only: 32 random bytes, shown as Base64URL. */
+  async function strong(header, payload) {
+    const secret = crypto.getRandomValues(new Uint8Array(32));
+    const input = signingInput(header, payload);
+    return { token: input + '.' + await hmac(secret, input), key: B64.fromBytes(secret), b64: true };
+  }
+
+  /*
+   * The samples in the Load sample menu, all made here in the browser. Each
+   * returns { token, key, b64 } so the page can fill in the key too. "clean"
+   * has no findings; the others each show a problem the checks find.
+   */
+  const SAMPLES = {
+    clean: (now) => strong(JSON.stringify({ alg: 'HS256', typ: 'JWT' }), JSON.stringify(sampleClaims(now))),
+    'none-disguised': async (now) => ({
+      token: signingInput(JSON.stringify({ alg: 'NoNe', typ: 'JWT' }), JSON.stringify(sampleClaims(now))) + '.', key: '', b64: false
+    }),
+    'weak-secret': async (now) => {
+      const input = signingInput(JSON.stringify({ alg: 'HS256', typ: 'JWT' }), JSON.stringify(sampleClaims(now)));
+      return { token: input + '.' + await hmac(enc.encode('secret'), input), key: 'secret', b64: false };
+    },
+    // HS256 signed with an RSA public key as the secret: it verifies, which is the problem.
+    'key-confusion': async (now) => {
+      const pair = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+      const pem = Keys.toPem(new Uint8Array(await crypto.subtle.exportKey('spki', pair.publicKey)), 'PUBLIC KEY');
+      const input = signingInput(JSON.stringify({ alg: 'HS256', typ: 'JWT' }), JSON.stringify(sampleClaims(now)));
+      return { token: input + '.' + await hmac(enc.encode(pem), input), key: pem, b64: false };
+    },
+    'contradicting-times': (now) => strong(JSON.stringify({ alg: 'HS256', typ: 'JWT' }),
+      JSON.stringify({ ...sampleClaims(now), iat: now + 7200, nbf: now + 3 * 86400, exp: now + 3600 })),
+    // Written by hand: JSON.stringify can't repeat a key.
+    'duplicate-alg': (now) => strong('{"alg":"HS256","typ":"JWT","alg":"none"}', JSON.stringify(sampleClaims(now)))
+  };
+
+  /*
+   * A sample token from the menu (default "clean"). Without Web Crypto (an
+   * insecure page) the clean sample is still shown, just unsigned.
+   */
+  async function makeSample(kind) {
+    const now = Math.floor(Date.now() / 1000);
+    const make = SAMPLES[kind || 'clean'];
+    if (!make) throw new Error('unknown sample ' + kind);
     try {
-      const secret = crypto.getRandomValues(new Uint8Array(32));
-      const key = await crypto.subtle.importKey('raw', secret, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-      const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(signingInput)));
-      return { token: signingInput + '.' + B64.fromBytes(sig), key: B64.fromBytes(secret), b64: true };
+      return await make(now);
     } catch (e) {
-      // No Web Crypto (an insecure page): still show a sample, just unsigned.
-      return { token: signingInput + '.' + B64.fromBytes(enc.encode('sample-signature')), key: '', b64: false };
+      const input = signingInput(JSON.stringify({ alg: 'HS256', typ: 'JWT' }), JSON.stringify(sampleClaims(now)));
+      return { token: input + '.' + B64.fromBytes(enc.encode('sample-signature')), key: '', b64: false };
     }
   }
 
-  return { checkSignature, makeSample };
+  return { SAMPLE_KINDS: Object.keys(SAMPLES), checkSignature, makeSample };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'),
   typeof Keys !== 'undefined' ? Keys : require('./keys.js'));
 
