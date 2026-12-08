@@ -117,7 +117,7 @@ test('signatures verify with JWKs of every supported kind', async () => {
   const claims = { sub: 'x' };
   for (const [name, alg] of [['RSA', 'RS256'], ['RSA', 'PS384'], ['P-256', 'ES256'], ['P-384', 'ES384'], ['P-521', 'ES512']]) {
     const d = Jwt.decode(jwt({ alg }, claims, PAIRS[name].privateKey));
-    assert.deepStrictEqual(await Verify.checkDetailed(d, text(pubJwk(name))), { ok: true, used: 'the key', tried: 1 }, name + ' ' + alg);
+    assert.deepStrictEqual(await Verify.checkDetailed(d, text(pubJwk(name))), { ok: true, used: 'the key', tried: 1, set: false, note: '' }, name + ' ' + alg);
   }
   const secret = crypto.randomBytes(48);
   const hs = Jwt.decode(jwt({ alg: 'HS384' }, claims, secret));
@@ -126,4 +126,78 @@ test('signatures verify with JWKs of every supported kind', async () => {
   // A public RSA JWK typed as an HS secret is read as text, as a server confused this way would.
   const confused = Jwt.decode(jwt({ alg: 'HS256' }, claims, text(pubJwk('RSA'))));
   assert.strictEqual(await Verify.checkSignature(confused, text(pubJwk('RSA'))), true);
+});
+
+/* ---------- Key sets (JWKS) ---------- */
+
+const rsa2 = gen('rsa', { modulusLength: 2048 });
+const SET = { keys: [
+  { ...pubJwk('P-256'), kid: 'ec-1' },
+  { ...pubJwk('RSA'), kid: 'rsa-1', use: 'sig' },
+  { ...rsa2.publicKey.export({ format: 'jwk' }), kid: 'rsa-2' },
+  { ...pubJwk('RSA'), kid: 'rsa-enc', use: 'enc' }
+] };
+const labels = (r) => r.keys.map((k) => k.label);
+
+test('key set: the key whose kid matches the token is used', () => {
+  const r = Keys.readKey(text(SET), 'RS256', 'rsa-2');
+  assert.strictEqual(r.source, 'jwks');
+  assert.deepStrictEqual(labels(r), ['the key with kid "rsa-2"']);
+  assert.strictEqual(r.note, '');
+  assert.deepStrictEqual(Keys.readKey(text(SET), 'ES256', 'ec-1').keys[0].spki, spki('P-256'));
+});
+
+test('key set: a matching kid whose key doesn\'t fit is explained', () => {
+  assert.throws(() => Keys.readKey(text(SET), 'RS256', 'ec-1'), { message: 'The key with kid "ec-1" can\'t check this token. This is an EC key, but RS256 needs an RSA key.' });
+  assert.throws(() => Keys.readKey(text(SET), 'RS256', 'rsa-enc'), /kid "rsa-enc" can't check this token\. This key is marked for encryption/);
+});
+
+test('key set: with no kid, or no match, every key that fits is tried', () => {
+  const none = Keys.readKey(text(SET), 'RS256');
+  assert.deepStrictEqual(labels(none), ['the key with kid "rsa-1"', 'the key with kid "rsa-2"']);
+  assert.strictEqual(none.note, 'The token has no kid, so the 2 keys that fit RS256 were tried.');
+  const miss = Keys.readKey(text(SET), 'RS256', 'gone');
+  assert.deepStrictEqual(labels(miss), ['the key with kid "rsa-1"', 'the key with kid "rsa-2"']);
+  assert.strictEqual(miss.note, 'No key in this set has kid "gone", so the 2 keys that fit RS256 were tried.');
+  const one = Keys.readKey(text(SET), 'ES256', 'gone');
+  assert.strictEqual(one.note, 'No key in this set has kid "gone", so the one key that fits ES256 was used.');
+  assert.strictEqual(Keys.readKey(text(SET), 'ES256').note, '', 'one key fits: nothing to say');
+  // Keys without a kid are named by their position.
+  const anon = Keys.readKey(text({ keys: [pubJwk('P-256'), pubJwk('RSA')] }), 'RS256');
+  assert.deepStrictEqual(labels(anon), ['key 2 of 2']);
+});
+
+test('key set: none fits, empty sets, and private keys are explained', () => {
+  assert.throws(() => Keys.readKey(text(SET), 'ES384'), { message: 'None of the 4 keys in this set fits ES384.' });
+  assert.throws(() => Keys.readKey(text(SET), 'ES384', 'x'), { message: 'No key in this set has kid "x", and none of its 4 keys fits ES384.' });
+  assert.throws(() => Keys.readKey('{"keys":[]}', 'RS256'), { message: 'This key set (JWKS) has no keys.' });
+  assert.throws(() => Keys.readKey(text({ keys: [pubJwk('RSA'), { ...privJwk('P-256'), kid: 'oops' }] }), 'RS256'),
+    { message: 'That looks like a private key: the key with kid "oops" in this set has private fields (d). Paste the public keys instead.' });
+  assert.throws(() => Keys.readKey(text({ keys: [null, 5] }), 'RS256'), /None of the 2 keys in this set fits RS256\./);
+});
+
+test('key set: verifying says which key was used', async () => {
+  const d = Jwt.decode(jwt({ alg: 'RS256', kid: 'rsa-2' }, { sub: 'x' }, rsa2.privateKey));
+  assert.deepStrictEqual(await Verify.checkDetailed(d, text(SET)), { ok: true, used: 'the key with kid "rsa-2"', tried: 1, set: true, note: '' });
+  // Without a kid both RSA keys are tried, and the second one matches.
+  const noKid = Jwt.decode(jwt({ alg: 'RS256' }, { sub: 'x' }, rsa2.privateKey));
+  const r = await Verify.checkDetailed(noKid, text(SET));
+  assert.deepStrictEqual([r.ok, r.used, r.tried], [true, 'the key with kid "rsa-2"', 2]);
+  // A key set for a token none of its keys signed.
+  const other = Jwt.decode(jwt({ alg: 'RS256' }, { sub: 'x' }, gen('rsa', { modulusLength: 2048 }).privateKey));
+  assert.deepStrictEqual(await Verify.checkDetailed(other, text(SET)), { ok: false, used: null, tried: 2, set: true, note: 'The token has no kid, so the 2 keys that fit RS256 were tried.' });
+  // Secret (oct) keys in a set work for HS tokens.
+  const secret = crypto.randomBytes(32);
+  const hs = Jwt.decode(jwt({ alg: 'HS256', kid: 's2' }, { sub: 'x' }, secret));
+  const octSet = text({ keys: [{ kty: 'oct', kid: 's1', k: crypto.randomBytes(32).toString('base64url') }, { kty: 'oct', kid: 's2', k: secret.toString('base64url') }] });
+  assert.strictEqual((await Verify.checkDetailed(hs, octSet)).used, 'the key with kid "s2"');
+});
+
+test('the verify box wording for single keys and key sets', () => {
+  assert.strictEqual(Verify.resultText({ ok: true, set: false }), 'Signature verified. The token was signed with this key and has not been changed.');
+  assert.strictEqual(Verify.resultText({ ok: false, set: false }), 'Invalid signature. The key does not match, or the token was changed.');
+  assert.strictEqual(Verify.resultText({ ok: true, set: true, used: 'key 2 of 3', note: 'The token has no kid, so the 2 keys that fit RS256 were tried.' }),
+    'Signature verified with key 2 of 3 in the key set. The token was signed with this key and has not been changed. The token has no kid, so the 2 keys that fit RS256 were tried.');
+  assert.strictEqual(Verify.resultText({ ok: false, set: true, tried: 2, note: '' }), 'Invalid signature. None of the 2 keys tried matches, or the token was changed.');
+  assert.strictEqual(Verify.resultText({ ok: false, set: true, tried: 1, note: '' }), 'Invalid signature. The key does not match, or the token was changed.');
 });

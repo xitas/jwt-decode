@@ -132,6 +132,7 @@ function build() {
     rs('not a pem key', 'just some text'),
     rs('broken pem body', '-----BEGIN PUBLIC KEY-----\nMIIB$$$\n-----END PUBLIC KEY-----'),
     rs('public key not entered', undefined),
+    rs('key set picked by kid', JSON.stringify({ keys: [{ ...p256.publicKey.export({ format: 'jwk' }), kid: 'ec-1' }, { ...rsaOther.publicKey.export({ format: 'jwk' }), kid: 'rsa-0' }, { ...rsa.publicKey.export({ format: 'jwk' }), kid: 'rsa-1' }] }, null, 2)),
     // The algorithm confusion attack: HS256 signed with the RSA public key as the secret.
     random('key confusion', jwt({ alg: 'HS256', typ: 'JWT' }, claims, pubPem(rsa)), pubPem(rsa)),
     { name: 'header key fields', token: jwt({ alg: 'HS256', typ: 'JWT', kid: '../../../../dev/null', jku: 'https://attacker.example/jwks.json', x5u: 'https://attacker.example/cert.pem', jwk: { kty: 'oct', k: 'AAAA' }, x5c: ['MIIBfake'] }, claims, HS_SECRET), key: HS_SECRET },

@@ -10,11 +10,24 @@ var Verify = (function (B64, Keys) {
   const UserError = B64.UserError;
   const enc = new TextEncoder();
 
+  /*
+   * What the verify box says about a result from checkDetailed. With a key
+   * set, it says which key was used and how the keys were chosen.
+   */
+  function resultText(r) {
+    const note = r.set && r.note ? ' ' + r.note : '';
+    if (r.ok && r.set) return 'Signature verified with ' + r.used + ' in the key set. The token was signed with this key and has not been changed.' + note;
+    if (r.ok) return 'Signature verified. The token was signed with this key and has not been changed.';
+    if (r.set) return 'Invalid signature. ' + (r.tried > 1 ? 'None of the ' + r.tried + ' keys tried matches' : 'The key does not match') + ', or the token was changed.' + note;
+    return 'Invalid signature. The key does not match, or the token was changed.';
+  }
+
   /* Resolves to true or false, or rejects with a UserError explaining why it could not check. */
   /*
-   * Checks the token's signature with the key text: { ok, used, tried },
-   * where used names the key that verified it (useful when a key set holds
-   * several) and tried is how many keys were tried. Rejects with a
+   * Checks the token's signature with the key text: { ok, used, tried, set,
+   * note }, where used names the key that verified it, tried is how many
+   * keys were tried, set says whether the key text was a key set (JWKS) and
+   * note how its keys were chosen. Rejects with a
    * UserError explaining why it could not check. encoding: how an HMAC
    * secret is written, see Keys.secretBytes (default "text").
    */
@@ -58,9 +71,11 @@ var Verify = (function (B64, Keys) {
     }
 
     // An HS secret is the text itself, unless it is a JWK holding an oct key.
-    const keys = type === 'HS' && !Keys.isSecretJwk(keyText)
-      ? [{ label: 'the secret', secret: Keys.secretBytes(keyText, encoding || 'text') }]
-      : Keys.readKey(keyText, alg).keys;
+    const read = type === 'HS' && !Keys.isSecretJwk(keyText)
+      ? { source: 'secret', keys: [{ label: 'the secret', secret: Keys.secretBytes(keyText, encoding || 'text') }], note: '' }
+      : Keys.readKey(keyText, alg, d.header.kid);
+    const keys = read.keys;
+    const done = (ok, used) => ({ ok, used, tried: keys.length, set: read.source === 'jwks', note: read.note });
     for (const key of keys) {
       let ok;
       try {
@@ -70,9 +85,21 @@ var Verify = (function (B64, Keys) {
         if (e instanceof UserError) throw e;
         throw new UserError('This key cannot be used with ' + alg + '. Check that the key type matches the algorithm.');
       }
-      if (ok) return { ok: true, used: key.label, tried: keys.length };
+      if (ok) return done(true, key.label);
     }
-    return { ok: false, used: null, tried: keys.length };
+    return done(false, null);
+  }
+
+  /*
+   * What the verify box says about a result from checkDetailed. With a key
+   * set, it says which key was used and how the keys were chosen.
+   */
+  function resultText(r) {
+    const note = r.set && r.note ? ' ' + r.note : '';
+    if (r.ok && r.set) return 'Signature verified with ' + r.used + ' in the key set. The token was signed with this key and has not been changed.' + note;
+    if (r.ok) return 'Signature verified. The token was signed with this key and has not been changed.';
+    if (r.set) return 'Invalid signature. ' + (r.tried > 1 ? 'None of the ' + r.tried + ' keys tried matches' : 'The key does not match') + ', or the token was changed.' + note;
+    return 'Invalid signature. The key does not match, or the token was changed.';
   }
 
   /* Resolves to true or false, or rejects with a UserError explaining why it could not check. */
@@ -154,7 +181,7 @@ var Verify = (function (B64, Keys) {
     }
   }
 
-  return { SAMPLE_KINDS: Object.keys(SAMPLES), checkDetailed, checkSignature, makeSample };
+  return { SAMPLE_KINDS: Object.keys(SAMPLES), checkDetailed, resultText, checkSignature, makeSample };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'),
   typeof Keys !== 'undefined' ? Keys : require('./keys.js'));
 

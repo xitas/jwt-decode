@@ -108,6 +108,18 @@ test('sample and Clear, by mouse and keyboard', async ({ page }) => {
   await expect(page.locator('#btnSample')).toHaveAttribute('aria-expanded', 'false');
 });
 
+test('pasting a key set (JWKS) picks the key by kid and says which one', async ({ page }) => {
+  await openApp(page, '/');
+  const c = byName('key set picked by kid'); // an RS256 token with kid "rsa-1"
+  await page.locator('#token').fill(c.token);
+  await page.locator('#key').fill(c.key);
+  await expect(page.locator('#verifyResult')).toHaveText('Signature verified with the key with kid "rsa-1" in the key set. The token was signed with this key and has not been changed.');
+  // A set whose keys don't fit is explained.
+  const ecOnly = JSON.stringify({ keys: [JSON.parse(c.key).keys[0]] });
+  await page.locator('#key').fill(ecOnly);
+  await expect(page.locator('#verifyResult')).toHaveText('No key in this set has kid "rsa-1", and none of its 1 key fits RS256.');
+});
+
 test('the risky examples in the sample menu each show their problem', async ({ page }) => {
   await openApp(page, '/');
   const pick = async (kind) => {

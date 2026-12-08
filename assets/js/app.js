@@ -340,10 +340,9 @@
     if (keyKind() in NO_KEY) { showVerify('info', NO_KEY[keyKind()], keyKind()); return; }
     if (!el.key.value.trim()) { showVerify('idle', 'Enter a key to check the signature.', 'unchecked'); return; }
     try {
-      const ok = await Verify.checkSignature(cur, el.key.value, el.encoding.value);
+      const r = await Verify.checkDetailed(cur, el.key.value, el.encoding.value);
       if (run !== verifyRun) return;
-      if (ok) showVerify('ok', 'Signature verified. The token was signed with this key and has not been changed.', 'ok');
-      else showVerify('bad', 'Invalid signature. The key does not match, or the token was changed.', 'bad');
+      showVerify(r.ok ? 'ok' : 'bad', Verify.resultText(r), r.ok ? 'ok' : 'bad');
     } catch (e) {
       if (run !== verifyRun) return;
       showVerify('info', e instanceof UserError ? e.message : 'The signature could not be checked.', 'failed');

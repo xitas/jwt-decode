@@ -300,7 +300,7 @@ var Checks = (function (B64, Claims, JsonText, Keys) {
     const alg = d.header.alg;
     if (Keys.kind(alg) !== 'public' || !ctx.key) return [];
     let info;
-    try { info = Keys.describe(Keys.readKey(ctx.key, alg).keys[0].spki); } catch (e) { return []; } // the verify box explains keys it can't read
+    try { info = Keys.describe(Keys.readKey(ctx.key, alg, d.header.kid).keys[0].spki); } catch (e) { return []; } // the verify box explains keys it can't read
     if (!info) return [];
     if (info.type === 'RSA' && /^(RS|PS)/.test(alg) && info.bits < RSA_MIN_BITS) {
       return [finding('rsa-weak', 'high', 'The RSA key is ' + info.bits + ' bits. Keys under ' + RSA_MIN_BITS + ' bits can be broken; use ' + RSA_MIN_BITS + ' bits or more.')];

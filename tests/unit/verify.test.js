@@ -22,7 +22,7 @@ const BAD = 'Invalid signature. The key does not match, or the token was changed
 /* encoding: true for Base64 (as the old checkbox was), or an encoding name; default text. */
 async function result(d, key, encoding) {
   const e = encoding === true ? 'base64' : encoding || 'text';
-  try { return (await Verify.checkSignature(d, key, e)) ? OK : BAD; } catch (e) { return e instanceof B64.UserError ? e.message : 'unexpected: ' + e; }
+  try { return Verify.resultText(await Verify.checkDetailed(d, key, e)); } catch (e) { return e instanceof B64.UserError ? e.message : 'unexpected: ' + e; }
 }
 
 /* A right and a wrong key for every algorithm, made fresh for this run. */

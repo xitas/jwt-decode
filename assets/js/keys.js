@@ -280,19 +280,60 @@ var Keys = (function (B64) {
     return { jwk, spki: jwkToSpki(jwk) };
   }
 
+  /* ---------- Key sets (JWKS) ---------- */
+
+  const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+
+  /*
+   * Picks the keys to try from a key set ({ "keys": [...] }) for a token's
+   * alg and kid: { keys, note }. A key whose kid matches is used; with no kid
+   * or no match, every key that fits the algorithm is tried, and the note
+   * says so. Each key is labelled by its kid or its position.
+   */
+  function readKeySet(set, alg, kid) {
+    const list = set.keys;
+    if (!list.length) throw new UserError('This key set (JWKS) has no keys.');
+    const label = (jwk, i) => (jwk && typeof jwk.kid === 'string' ? 'the key with kid ' + JSON.stringify(jwk.kid) : 'key ' + (i + 1) + ' of ' + list.length);
+    // A private key anywhere in the set is refused, as for a single key.
+    list.forEach((jwk, i) => {
+      const priv = jwk && typeof jwk === 'object' && jwk.kty !== 'oct' ? PRIVATE_FIELDS.filter((f) => f in jwk) : [];
+      if (priv.length) throw new UserError('That looks like a private key: ' + label(jwk, i) + ' in this set has private fields (' + priv.join(', ') + '). Paste the public keys instead.');
+    });
+    const entries = list.map((jwk, i) => {
+      const entry = { label: label(jwk, i), kid: jwk && typeof jwk.kid === 'string' ? jwk.kid : undefined };
+      try { return { ...entry, ...readJwk(jwk, alg) }; } catch (e) {
+        if (!(e instanceof UserError)) throw e;
+        return { ...entry, error: e.message };
+      }
+    });
+    const fits = entries.filter((e) => !e.error);
+    if (typeof kid === 'string') {
+      const byKid = entries.filter((e) => e.kid === kid);
+      if (byKid.length) {
+        const ok = byKid.filter((e) => !e.error);
+        if (!ok.length) throw new UserError('The key with kid ' + JSON.stringify(kid) + ' can\'t check this token. ' + byKid[0].error);
+        return { keys: ok, note: '' };
+      }
+      if (!fits.length) throw new UserError('No key in this set has kid ' + JSON.stringify(kid) + ', and none of its ' + plural(list.length, 'key') + ' fits ' + alg + '.');
+      return { keys: fits, note: 'No key in this set has kid ' + JSON.stringify(kid) + ', so ' + (fits.length === 1 ? 'the one key that fits ' + alg + ' was used.' : 'the ' + fits.length + ' keys that fit ' + alg + ' were tried.') };
+    }
+    if (!fits.length) throw new UserError('None of the ' + plural(list.length, 'key') + ' in this set fits ' + alg + '.');
+    return { keys: fits, note: fits.length > 1 ? 'The token has no kid, so the ' + fits.length + ' keys that fit ' + alg + ' were tried.' : '' };
+  }
+
   /* ---------- Reading what was pasted ---------- */
 
   /*
-   * The text in the key box, read for a token: { source, keys: [{ label,
-   * kid, jwk?, spki?, secret? }], note }. source is "pem" or "jwk". Throws a
-   * UserError saying what is wrong.
+   * The text in the key box, read for a token's alg and kid: { source, keys:
+   * [{ label, kid, jwk?, spki?, secret? }], note }. source is "pem", "jwk" or
+   * "jwks". Throws a UserError saying what is wrong.
    */
-  function readKey(text, alg) {
+  function readKey(text, alg, kid) {
     const t = text.trim();
     if (t.startsWith('{')) {
       let value;
       try { value = JSON.parse(t); } catch (e) { throw new UserError('The key looks like JSON, but it isn\'t valid JSON.'); }
-      if (value && Array.isArray(value.keys)) throw new UserError('Key sets (JWKS) are not supported yet. Paste a single JWK.');
+      if (value && Array.isArray(value.keys)) return { source: 'jwks', ...readKeySet(value, alg, kid) };
       const key = readJwk(value, alg);
       return { source: 'jwk', keys: [{ label: 'the key', kid: typeof value.kid === 'string' ? value.kid : undefined, ...key }], note: '' };
     }
@@ -346,7 +387,7 @@ var Keys = (function (B64) {
   return {
     ALG, CURVES, SECRET_ENCODINGS, PRIVATE_FIELDS, kind, secretBytes,
     derRead, derWrite, parseSpki, describe, pemToDer, toPem,
-    jwkToSpki, spkiToJwk, jwkMismatch, readJwk, readKey, isSecretJwk
+    jwkToSpki, spkiToJwk, jwkMismatch, readJwk, readKeySet, readKey, isSecretJwk
   };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'));
 
