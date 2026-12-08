@@ -257,7 +257,7 @@ test('verify box: secrets, Base64URL secrets and every kind of public key (Web C
   await check('ec key for rs token', undefined, 'info', 'cannot be used with RS256');
   await check('private key', undefined, 'info', 'looks like a private key');
   await check('certificate', undefined, 'info', 'That is a certificate');
-  await check('pkcs1 public key', undefined, 'info', 'older PKCS#1 key');
+  await check('pkcs1 public key', undefined, 'ok'); // converted from PKCS#1 in the browser
 
   // Emptying the key goes back to the prompt.
   await key.fill('');

@@ -165,26 +165,58 @@ var Keys = (function (B64) {
 
   const PRIVATE_PEM = 'That looks like a private key. Paste the public key instead, which starts with "-----BEGIN PUBLIC KEY-----".';
 
-  /*
-   * Returns the DER bytes of a "BEGIN PUBLIC KEY" (SPKI) PEM. Private keys,
-   * certificates and PKCS#1 keys are rejected with a message saying what to
-   * paste instead.
-   */
-  function pemToDer(pem) {
-    if (/PRIVATE KEY/.test(pem)) throw new UserError(PRIVATE_PEM);
-    if (/BEGIN CERTIFICATE/.test(pem)) throw new UserError('That is a certificate. Paste the public key from it instead (for example with: openssl x509 -pubkey -noout).');
-    if (/BEGIN RSA PUBLIC KEY/.test(pem)) throw new UserError('That is an older PKCS#1 key. Convert it to the "BEGIN PUBLIC KEY" format (for example with: openssl rsa -RSAPublicKey_in -pubout).');
-    const m = /-----BEGIN PUBLIC KEY-----([\s\S]*?)-----END PUBLIC KEY-----/.exec(pem);
-    if (!m) throw new UserError('Paste a public key that starts with "-----BEGIN PUBLIC KEY-----".');
+  const BROKEN_PEM = 'The public key could not be read. Check that it was copied completely.';
+
+  /* The DER bytes inside the first PEM block with this label, or null if there is none. */
+  function pemBlock(pem, label) {
+    const m = new RegExp('-----BEGIN ' + label + '-----([\\s\\S]*?)-----END ' + label + '-----').exec(pem);
+    if (!m) return null;
     try {
       const bin = atob(m[1].replace(/\s+/g, ''));
       const out = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
       return out;
     } catch (e) {
-      throw new UserError('The public key could not be read. Check that it was copied completely.');
+      throw new UserError(BROKEN_PEM);
     }
   }
+
+  /*
+   * An SPKI key from a PKCS#1 RSAPublicKey (the "BEGIN RSA PUBLIC KEY"
+   * format): the same numbers, wrapped with the RSA algorithm identifier.
+   * Checks that it is exactly two INTEGERs; throws a UserError if not.
+   */
+  function pkcs1ToSpki(der) {
+    try {
+      const seq = derExpect(der, 0, der.length, 0x30);
+      const n = derExpect(der, seq.start, seq.end, 0x02);
+      const e = derExpect(der, n.end, seq.end, 0x02);
+      if (seq.end !== der.length || e.end !== seq.end) throw new Error('extra bytes');
+    } catch (err) {
+      throw new UserError(BROKEN_PEM);
+    }
+    const algorithm = derWrite(0x30, concat(derWrite(0x06, fromHex(OID.RSA)), Uint8Array.of(0x05, 0x00)));
+    return derWrite(0x30, concat(algorithm, derWrite(0x03, concat(Uint8Array.of(0), der))));
+  }
+
+  /*
+   * A PEM public key: { source, spki }. source is "pem" for "BEGIN PUBLIC
+   * KEY" (SPKI) or "pkcs1" for "BEGIN RSA PUBLIC KEY", converted to SPKI
+   * here. Private keys and certificates are refused with a message saying
+   * what to paste instead.
+   */
+  function readPem(pem) {
+    if (/PRIVATE KEY/.test(pem)) throw new UserError(PRIVATE_PEM);
+    if (/BEGIN CERTIFICATE/.test(pem)) throw new UserError('That is a certificate. Paste the public key from it instead (for example with: openssl x509 -pubkey -noout).');
+    const spki = pemBlock(pem, 'PUBLIC KEY');
+    if (spki) return { source: 'pem', spki };
+    const pkcs1 = pemBlock(pem, 'RSA PUBLIC KEY');
+    if (pkcs1) return { source: 'pkcs1', spki: pkcs1ToSpki(pkcs1) };
+    throw new UserError('Paste a public key that starts with "-----BEGIN PUBLIC KEY-----".');
+  }
+
+  /* The SPKI bytes of a PEM public key (see readPem). */
+  const pemToDer = (pem) => readPem(pem).spki;
 
   /* DER bytes as PEM text with the given label, for example "PUBLIC KEY", in lines of 64 characters. */
   function toPem(der, label) {
@@ -326,7 +358,8 @@ var Keys = (function (B64) {
   /*
    * The text in the key box, read for a token's alg and kid: { source, keys:
    * [{ label, kid, jwk?, spki?, secret? }], note }. source is "pem", "jwk" or
-   * "jwks". Throws a UserError saying what is wrong.
+   * "jwks", or "pkcs1" for an RSA PUBLIC KEY PEM. Throws a UserError saying
+   * what is wrong.
    */
   function readKey(text, alg, kid) {
     const t = text.trim();
@@ -337,7 +370,8 @@ var Keys = (function (B64) {
       const key = readJwk(value, alg);
       return { source: 'jwk', keys: [{ label: 'the key', kid: typeof value.kid === 'string' ? value.kid : undefined, ...key }], note: '' };
     }
-    return { source: 'pem', keys: [{ label: 'the key', spki: pemToDer(text) }], note: '' };
+    const pem = readPem(text);
+    return { source: pem.source, keys: [{ label: 'the key', spki: pem.spki }], note: '' };
   }
 
   /* True if the text is a JWK or JWK set holding a secret (oct) key, which an HS token reads as a key rather than as text. */
@@ -386,7 +420,7 @@ var Keys = (function (B64) {
 
   return {
     ALG, CURVES, SECRET_ENCODINGS, PRIVATE_FIELDS, kind, secretBytes,
-    derRead, derWrite, parseSpki, describe, pemToDer, toPem,
+    derRead, derWrite, parseSpki, describe, pkcs1ToSpki, readPem, pemToDer, toPem,
     jwkToSpki, spkiToJwk, jwkMismatch, readJwk, readKeySet, readKey, isSecretJwk
   };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'));

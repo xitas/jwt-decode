@@ -9,7 +9,6 @@ const Keys = load('keys.js');
 
 const PRIVATE = 'That looks like a private key. Paste the public key instead, which starts with "-----BEGIN PUBLIC KEY-----".';
 const CERT = 'That is a certificate. Paste the public key from it instead (for example with: openssl x509 -pubkey -noout).';
-const PKCS1 = 'That is an older PKCS#1 key. Convert it to the "BEGIN PUBLIC KEY" format (for example with: openssl rsa -RSAPublicKey_in -pubout).';
 const NOT_PEM = 'Paste a public key that starts with "-----BEGIN PUBLIC KEY-----".';
 const BROKEN = 'The public key could not be read. Check that it was copied completely.';
 
@@ -52,9 +51,26 @@ test('private keys are rejected in every format', () => {
   rejects('-----BEGIN OPENSSH PRIVATE KEY-----', PRIVATE);
 });
 
-test('certificates and PKCS#1 public keys get a conversion hint', () => {
+test('certificates get a conversion hint', () => {
   rejects(byName('certificate').key, CERT);
-  rejects(rsa.publicKey.export({ type: 'pkcs1', format: 'pem' }), PKCS1);
+});
+
+test('PKCS#1 RSA public keys are converted to SPKI in the browser', () => {
+  for (const bits of [1024, 2048, 3072]) {
+    const pair = bits === 2048 ? rsa : crypto.generateKeyPairSync('rsa', { modulusLength: bits });
+    const pkcs1 = pair.publicKey.export({ type: 'pkcs1', format: 'pem' });
+    const spki = new Uint8Array(pair.publicKey.export({ type: 'spki', format: 'der' }));
+    assert.deepStrictEqual(Keys.readPem(pkcs1), { source: 'pkcs1', spki }, bits + ' bits');
+    assert.deepStrictEqual(Keys.pkcs1ToSpki(new Uint8Array(pair.publicKey.export({ type: 'pkcs1', format: 'der' }))), spki);
+    assert.deepStrictEqual(Keys.readKey(pkcs1, 'RS256').source, 'pkcs1');
+  }
+  // A PKCS#1 block with anything but two integers is broken.
+  const bad = Keys.toPem(Uint8Array.of(0x30, 0x03, 0x02, 0x01, 0x05), 'RSA PUBLIC KEY');
+  assert.throws(() => Keys.readPem(bad), { message: BROKEN });
+  assert.throws(() => Keys.readPem(Keys.toPem(Uint8Array.of(0x30, 0x06, 0x02, 0x01, 0x05, 0x02, 0x01, 0x03, 0x00), 'RSA PUBLIC KEY')), { message: BROKEN }, 'extra bytes');
+  assert.throws(() => Keys.readPem('-----BEGIN RSA PUBLIC KEY-----\n$$$\n-----END RSA PUBLIC KEY-----'), { message: BROKEN });
+  // A private PKCS#1 key is still refused.
+  assert.throws(() => Keys.readPem(rsa.privateKey.export({ type: 'pkcs1', format: 'pem' })), /private key/);
 });
 
 test('text that is not a PEM key, or a broken one', () => {
@@ -65,7 +81,7 @@ test('text that is not a PEM key, or a broken one', () => {
 });
 
 test('the messages match what the page showed', () => {
-  for (const [name, message] of [['private key', PRIVATE], ['certificate', CERT], ['pkcs1 public key', PKCS1], ['not a pem key', NOT_PEM], ['broken pem body', BROKEN]]) {
+  for (const [name, message] of [['private key', PRIVATE], ['certificate', CERT], ['not a pem key', NOT_PEM], ['broken pem body', BROKEN]]) {
     assert.strictEqual(baseline[name].verify.text, message, name);
     rejects(byName(name).key, message);
   }
