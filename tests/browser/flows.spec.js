@@ -252,6 +252,10 @@ test('verify box: secrets, Base64URL secrets and every kind of public key (Web C
   await encoding.selectOption('text');
 
   for (const name of ['rs256 valid', 'ps384 valid', 'es256 valid', 'es512 valid']) await check(name, undefined, 'ok');
+  // EdDSA with an Ed25519 JWK (Web Crypto support is found at run time); Ed448 is explained.
+  await check('eddsa with a jwk', undefined, 'ok');
+  await expect(page.locator('#keyLabel')).toHaveText('Public key (PEM or JWK)');
+  await check('ed448 key', undefined, 'info', "This browser can't check EdDSA signatures made with Ed448 keys.");
   await check('wrong rsa key', undefined, 'bad');
   await check('tampered payload', undefined, 'bad');
   await check('ec key for rs token', undefined, 'info', 'cannot be used with RS256');

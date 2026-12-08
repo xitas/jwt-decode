@@ -86,7 +86,8 @@ test('kind: what the verify box asks for', () => {
   for (const a of ['HS256', 'HS384', 'HS512']) assert.strictEqual(Keys.kind(a), 'secret', a);
   for (const a of ['RS256', 'PS384', 'ES512']) assert.strictEqual(Keys.kind(a), 'public', a);
   for (const a of ['none', 'None', 'NONE']) assert.strictEqual(Keys.kind(a), 'none', a);
-  for (const a of ['EdDSA', 'ES256K', 'HS1024', 'hs256', '', ' none', undefined, null, 256, ['HS256']]) assert.strictEqual(Keys.kind(a), 'unsupported', String(a));
+  for (const a of ['EdDSA', 'Ed25519', 'Ed448']) assert.strictEqual(Keys.kind(a), 'public', a);
+  for (const a of ['ES256K', 'HS1024', 'hs256', 'eddsa', 'EDDSA', '', ' none', undefined, null, 256, ['HS256']]) assert.strictEqual(Keys.kind(a), 'unsupported', String(a));
 });
 
 test('describe: key type, RSA size and EC curve from the public key', () => {

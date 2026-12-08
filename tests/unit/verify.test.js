@@ -113,7 +113,7 @@ test('a public key for the wrong kind of algorithm is explained', async () => {
 
 test('unsupported or missing algorithms, and bad signatures', async () => {
   const d = (alg, sig) => ({ header: { alg }, parts: ['a', 'b', sig] });
-  assert.strictEqual(await result(d('EdDSA', 'c2ln'), 'k'), 'Signature checks are not supported for alg "EdDSA". Supported: HS, RS, PS and ES with 256, 384 or 512.');
+  assert.strictEqual(await result(d('ES256K', 'c2ln'), 'k'), 'Signature checks are not supported for alg "ES256K". Supported: HS, RS, PS and ES with 256, 384 or 512, and EdDSA.');
   assert.match(await result(d('none', ''), 'k'), /not supported for alg "none"/);
   assert.match(await result(d(undefined, 'c2ln'), 'k'), /not supported for alg "undefined"/);
   assert.match(await result(d(256, 'c2ln'), 'k'), /not supported for alg "256"/);

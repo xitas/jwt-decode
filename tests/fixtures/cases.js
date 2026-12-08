@@ -43,6 +43,7 @@ function sign(alg, input, key) {
     });
   }
   if (kind === 'ES') return crypto.sign(hash, Buffer.from(input), { key, dsaEncoding: 'ieee-p1363' });
+  if (alg === 'EdDSA') return crypto.sign(null, Buffer.from(input), key); // EdDSA signs the message itself
   throw new Error('unknown alg ' + alg);
 }
 
@@ -92,6 +93,8 @@ function build() {
   const p521 = crypto.generateKeyPairSync('ec', { namedCurve: 'P-521' });
   const p384 = crypto.generateKeyPairSync('ec', { namedCurve: 'P-384' });
   const rsaWeak = crypto.generateKeyPairSync('rsa', { modulusLength: 1024 });
+  const ed25519 = crypto.generateKeyPairSync('ed25519');
+  const ed448 = crypto.generateKeyPairSync('ed448');
 
   const hs256 = jwt({ alg: 'HS256', typ: 'JWT' }, claims, HS_SECRET);
   const rs256 = jwt({ alg: 'RS256', typ: 'JWT', kid: 'rsa-1' }, claims, rsa.privateKey);
@@ -144,7 +147,10 @@ function build() {
     { name: 'readable secrets', token: jwt({ alg: 'HS256' }, { sub: 'x', exp: NOW + HOUR, Password: 'hunter2', billing: { card: '4111 1111 1111 1111' } }, HS_SECRET) },
     random('weak rsa key', jwt({ alg: 'RS256', typ: 'JWT' }, claims, rsaWeak.privateKey), pubPem(rsaWeak)),
     random('ec key on the wrong curve', jwt({ alg: 'ES256', typ: 'JWT' }, claims, p256.privateKey), pubPem(p384)),
-    { name: 'unsupported alg', token: jwt({ alg: 'EdDSA' }, { sub: 'x', exp: NOW + 50 * DAY }, null) + 'c2ln', key: 'k' },
+    random('eddsa valid', jwt({ alg: 'EdDSA', typ: 'JWT' }, claims, ed25519.privateKey), pubPem(ed25519)),
+    random('eddsa with a jwk', jwt({ alg: 'EdDSA', typ: 'JWT' }, claims, ed25519.privateKey), JSON.stringify(ed25519.publicKey.export({ format: 'jwk' }))),
+    random('ed448 key', jwt({ alg: 'EdDSA', typ: 'JWT' }, claims, ed448.privateKey), pubPem(ed448)),
+    { name: 'unsupported alg', token: jwt({ alg: 'ES256K' }, { sub: 'x', exp: NOW + 50 * DAY }, null) + 'c2ln', key: 'k' },
     { name: 'html in claims', token: jwt({ alg: 'HS256', typ: '<b>JWT</b>' }, { sub: '<img src=x onerror=alert(1)>', aud: '&amp; "quoted" \\ escaped', iss: 'a\u2028b', nested: { list: [1, -2.5e3, true, null, 'x'] }, exp: NOW + 10 }, HS_SECRET), key: HS_SECRET },
     { name: 'large numbers', token: rawToken('{"alg":"HS256"}', '{"sub":"x","id":12345678901234567890,"exp":99999999999999999999,"ratio":1.50,"big":2E+3,"tiny":-0.000001e-1}', HS_SECRET), key: HS_SECRET },
     { name: 'duplicate keys', token: rawToken('{"alg":"HS256","typ":"JWT","alg":"none"}', '{"sub":"x","exp":' + (NOW + HOUR) + ',"user":{"id":1,"id":2,"id":3},"exp":' + (NOW + 90 * DAY) + '}', HS_SECRET), key: HS_SECRET },

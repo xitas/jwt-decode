@@ -18,7 +18,7 @@ A JSON Web Token decoder built with plain HTML, CSS and JavaScript. Paste a toke
   - missing, contradicting or very long-lived times, and times in milliseconds
   - passwords, API keys or card numbers readable in the payload
   - RSA keys under 2048 bits and EC keys on the wrong curve
-- **Verify the signature** for `HS`, `RS`, `PS` and `ES` algorithms with 256, 384 or 512 bits
+- **Verify the signature** for `HS`, `RS`, `PS` and `ES` algorithms with 256, 384 or 512 bits, and `EdDSA` (Ed25519)
 - **Helpful errors:** wrong number of parts, bad Base64URL, invalid JSON, and encrypted (JWE) tokens
 - **Copy** the decoded header or payload
 - Accepts a pasted `Bearer ` prefix and tokens split over several lines
@@ -110,7 +110,7 @@ A bug that is found but not fixed yet is recorded as a test that is expected to 
 - The page never fetches anything a token points to, such as `jku` or `x5u` addresses, and never tries to guess a token's secret: it only checks the secret you type.
 - Never paste a private key. The page rejects keys that look private.
 - Public keys must be in the `BEGIN PUBLIC KEY` (SPKI) format. Certificates and older `BEGIN RSA PUBLIC KEY` keys need converting first. The page shows the `openssl` command for this.
-- Algorithms such as `EdDSA` and `ES256K` can be decoded but not verified here.
+- `EdDSA` tokens are verified with Ed25519 keys where the browser's Web Crypto supports them; elsewhere, and for Ed448, the page says it can't check them. Algorithms such as `ES256K` can be decoded but not verified here.
 - Signature checks need a secure page. They work on `https`, on `localhost` and on GitHub Pages.
 - The header and payload are shown exactly as written in the token, so very large numbers keep every digit. Checks use the browser's `JSON.parse`, so a time claim beyond 2^53 is flagged as too large to be exact.
 

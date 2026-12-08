@@ -23,6 +23,23 @@ var Verify = (function (B64, Keys) {
   }
 
   /* Resolves to true or false, or rejects with a UserError explaining why it could not check. */
+  const NO_EDDSA = "This browser can't check EdDSA signatures";
+
+  /* An Ed25519 public key from RFC 8032's first test vector, to see if Web Crypto can import one. */
+  const ED25519_TEST_KEY = new Uint8Array([
+    0xd7, 0x5a, 0x98, 0x01, 0x82, 0xb1, 0x0a, 0xb7, 0xd5, 0x4b, 0xfe, 0xd3, 0xc9, 0x64, 0x07, 0x3a,
+    0x0e, 0xe1, 0x72, 0xf3, 0xda, 0xa6, 0x23, 0x25, 0xaf, 0x02, 0x1a, 0x68, 0xf7, 0x07, 0x51, 0x1a
+  ]);
+  let ed25519Support = null;
+
+  /* Whether this browser's Web Crypto can check Ed25519 signatures. Found out once, at run time. */
+  function ed25519Supported() {
+    if (!ed25519Support) {
+      ed25519Support = crypto.subtle.importKey('raw', ED25519_TEST_KEY, { name: 'Ed25519' }, false, ['verify']).then(() => true, () => false);
+    }
+    return ed25519Support;
+  }
+
   /*
    * Checks the token's signature with the key text: { ok, used, tried, set,
    * note }, where used names the key that verified it, tried is how many
@@ -33,9 +50,11 @@ var Verify = (function (B64, Keys) {
    */
   async function checkDetailed(d, keyText, encoding) {
     const alg = d.header.alg;
-    const m = Keys.ALG.exec(typeof alg === 'string' ? alg : '');
-    if (!m) throw new UserError('Signature checks are not supported for alg "' + alg + '". Supported: HS, RS, PS and ES with 256, 384 or 512.');
+    const isEd = typeof alg === 'string' && Keys.EDDSA.test(alg);
+    const m = isEd ? [alg, 'Ed', ''] : Keys.ALG.exec(typeof alg === 'string' ? alg : '');
+    if (!m) throw new UserError('Signature checks are not supported for alg "' + alg + '". Supported: HS, RS, PS and ES with 256, 384 or 512, and EdDSA.');
     if (typeof crypto === 'undefined' || !crypto || !crypto.subtle) throw new UserError('Signature checks need a secure page (https or localhost).');
+    if (alg === 'Ed448' || (isEd && !(await ed25519Supported()))) throw new UserError(NO_EDDSA + (alg === 'Ed448' ? ' made with Ed448 keys.' : '.'));
 
     const type = m[1];
     const bits = m[2];
@@ -52,6 +71,13 @@ var Verify = (function (B64, Keys) {
         return crypto.subtle.verify('HMAC', k, sig, data);
       }
       const der = key.spki;
+      if (type === 'Ed') {
+        const info = Keys.describe(der);
+        if (info && info.type === 'OKP' && info.curve === 'Ed448') throw new UserError(NO_EDDSA + ' made with Ed448 keys.');
+        if (!info || info.type !== 'OKP') throw new UserError('This key cannot be used with ' + alg + '. EdDSA needs an Ed25519 public key.');
+        const k = await crypto.subtle.importKey('spki', der, { name: 'Ed25519' }, false, ['verify']);
+        return crypto.subtle.verify({ name: 'Ed25519' }, k, sig, data);
+      }
       if (type === 'RS') {
         const k = await crypto.subtle.importKey('spki', der, { name: 'RSASSA-PKCS1-v1_5', hash }, false, ['verify']);
         return crypto.subtle.verify('RSASSA-PKCS1-v1_5', k, sig, data);
@@ -181,7 +207,7 @@ var Verify = (function (B64, Keys) {
     }
   }
 
-  return { SAMPLE_KINDS: Object.keys(SAMPLES), checkDetailed, resultText, checkSignature, makeSample };
+  return { SAMPLE_KINDS: Object.keys(SAMPLES), ed25519Supported, checkDetailed, resultText, checkSignature, makeSample };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'),
   typeof Keys !== 'undefined' ? Keys : require('./keys.js'));
 

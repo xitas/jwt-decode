@@ -16,7 +16,7 @@ test('loads from file:// with no console errors or external requests, and verifi
   await openApp(page, FILE_URL); // waits for the HS sample to verify
   expect(await page.evaluate(() => [typeof B64, typeof Jwt, typeof Claims, typeof Checks, typeof Keys, typeof Highlight, typeof Verify, !!window.crypto.subtle]))
     .toEqual(['object', 'object', 'object', 'object', 'object', 'object', 'object', true]);
-  for (const name of ['rs256 valid', 'ps384 valid', 'es256 valid', 'es512 valid']) {
+  for (const name of ['rs256 valid', 'ps384 valid', 'es256 valid', 'es512 valid', 'eddsa valid']) {
     await enterCase(page, cases.find((c) => c.name === name));
     await expect(page.locator('#verifyResult'), name).toHaveAttribute('data-state', 'ok');
   }

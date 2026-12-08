@@ -12,15 +12,18 @@ var Keys = (function (B64) {
 
   const ALG = /^(HS|RS|PS|ES)(256|384|512)$/;
   const CURVES = { 256: 'P-256', 384: 'P-384', 512: 'P-521' };
+  /* EdDSA, and the newer names that also fix the curve (RFC 9864). */
+  const EDDSA = /^(EdDSA|Ed25519|Ed448)$/;
 
   /*
    * What the verify box should ask for, given the header's alg:
-   * "secret" (HS), "public" (RS, PS, ES), "none" (alg none: there is no
-   * signature) or "unsupported" (EdDSA, a missing alg and anything else).
+   * "secret" (HS), "public" (RS, PS, ES, EdDSA), "none" (alg none: there is
+   * no signature) or "unsupported" (ES256K, a missing alg and anything else).
    */
   function kind(alg) {
     if (typeof alg !== 'string') return 'unsupported';
     if (alg.toLowerCase() === 'none') return 'none';
+    if (EDDSA.test(alg)) return 'public';
     const m = ALG.exec(alg);
     if (!m) return 'unsupported';
     return m[1] === 'HS' ? 'secret' : 'public';
@@ -388,7 +391,7 @@ var Keys = (function (B64) {
     return null;
   }
 
-  const KTY_NAME = { RSA: 'an RSA key', EC: 'an EC key', OKP: 'an OKP key', oct: 'a secret (oct) key' };
+  const KTY_NAME = { RSA: 'an RSA key', EC: 'an EC key', OKP: 'an OKP (Ed25519 or Ed448) key', oct: 'a secret (oct) key' };
 
   /*
    * Why this JWK can't check a token signed with alg, or null if it can:
@@ -396,9 +399,10 @@ var Keys = (function (B64) {
    * for something else.
    */
   function jwkMismatch(jwk, alg) {
-    const m = ALG.exec(alg) || [];
-    const need = { HS: 'oct', RS: 'RSA', PS: 'RSA', ES: 'EC' }[m[1]];
+    const m = ALG.exec(alg) || (EDDSA.test(alg) ? [alg, 'Ed'] : []);
+    const need = { HS: 'oct', RS: 'RSA', PS: 'RSA', ES: 'EC', Ed: 'OKP' }[m[1]];
     if (need && jwk.kty !== need) return 'This is ' + (KTY_NAME[jwk.kty] || 'a ' + JSON.stringify(jwk.kty) + ' key') + ', but ' + alg + ' needs ' + KTY_NAME[need] + '.';
+    if (m[1] === 'Ed' && alg !== 'EdDSA' && jwk.crv !== alg) return 'This key is on curve ' + jwk.crv + ', but ' + alg + ' needs ' + alg + '.';
     if (m[1] === 'ES' && jwk.crv !== CURVES[m[2]]) return 'This key is on curve ' + jwk.crv + ', but ' + alg + ' needs ' + CURVES[m[2]] + '.';
     if (jwk.alg !== undefined && jwk.alg !== alg) return 'This key is marked for ' + JSON.stringify(jwk.alg) + ' (its "alg"), but the token uses ' + alg + '.';
     if (jwk.use !== undefined && jwk.use !== 'sig') return 'This key is marked for ' + (jwk.use === 'enc' ? 'encryption' : JSON.stringify(jwk.use)) + ' (its "use"), not for checking signatures.';
@@ -534,7 +538,7 @@ var Keys = (function (B64) {
   }
 
   return {
-    ALG, CURVES, SECRET_ENCODINGS, PRIVATE_FIELDS, kind, secretBytes,
+    ALG, CURVES, EDDSA, SECRET_ENCODINGS, PRIVATE_FIELDS, kind, secretBytes,
     derRead, derWrite, parseSpki, describe, pkcs1ToSpki, readCertificate, certificateSummary, readPem, pemToDer, toPem,
     jwkToSpki, spkiToJwk, jwkMismatch, readJwk, readKeySet, readKey, isSecretJwk
   };
