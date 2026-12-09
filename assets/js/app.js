@@ -11,7 +11,7 @@
   const isNum = Claims.isNum;
 
   const el = {
-    token: $('token'), parts: $('parts'), status: $('status'), findings: $('findings'),
+    token: $('token'), parts: $('parts'), partsOf: $('partsOf'), status: $('status'), findings: $('findings'),
     btnSample: $('btnSample'), sampleMenu: $('sampleMenu'), btnClear: $('btnClear'),
     headerOut: $('headerOut').querySelector('code'), payloadOut: $('payloadOut').querySelector('code'), sigOut: $('sigOut').querySelector('code'),
     sigMeta: $('sigMeta'), claimsPane: $('claimsPane'), claims: $('claims'),
@@ -56,6 +56,12 @@
     else delete el.status.dataset.alert;
   }
 
+  /* Shows or hides the coloured parts, labelled with the open token's name ("Parts of: id_token"). */
+  function showParts(visible) {
+    el.parts.hidden = el.partsOf.hidden = !visible;
+    el.partsOf.textContent = 'Parts of: ' + (stack.length ? stack[stack.length - 1].label : 'pasted token');
+  }
+
   /*
    * The three parts differ by color and by underline style (see the legend).
    * A hidden label before each part names it for screen readers.
@@ -80,7 +86,7 @@
         el.parts.appendChild(dot);
       }
     });
-    el.parts.hidden = false;
+    showParts(true);
   }
 
   /*
@@ -268,7 +274,7 @@
 
   function showEmpty() {
     cur = null;
-    el.parts.hidden = true;
+    showParts(false);
     renderFindings([], 'Decode a token to run the checks.');
     setStatus('empty', 'Ready', 'Paste a token on the left to begin.');
     placeholder(el.headerOut, 'The decoded header appears here.');
@@ -283,7 +289,7 @@
 
   function showError(message) {
     cur = null;
-    el.parts.hidden = true;
+    showParts(false);
     renderFindings([], 'Fix the token to run the checks.');
     setStatus('invalid', 'Invalid', message);
     placeholder(el.headerOut, 'Fix the token to see the header.');
@@ -313,7 +319,7 @@
     el.openPayload.hidden = true;
     placeholder(el.sigOut, 'An encrypted token has no signature here.');
     el.sigMeta.textContent = '';
-    el.parts.hidden = true;
+    showParts(false);
     el.claimsPane.hidden = true;
     runChecks();
     sigState = 'unchecked';

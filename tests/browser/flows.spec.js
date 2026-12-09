@@ -242,12 +242,16 @@ test('a nested token opens in place, with a breadcrumb back, at most 5 levels de
   const outer = byName('nested id_token');
   await page.locator('#token').fill(outer.token);
   await expect(crumbs).toBeHidden();
+  await expect(page.locator('#partsOf')).toHaveText('Parts of: pasted token');
   // Only the real token gets a button, not the version number that looks like one.
   await expect(page.locator('#claims .open-nested')).toHaveCount(1);
   await page.locator('#claims .open-nested').click();
   await expect(crumbs).toBeVisible();
   await expect(crumbs.locator('li')).toHaveText(['Outer token', 'id_token']);
   await expect(crumbs.locator('[aria-current]')).toBeFocused();
+  // The coloured parts are the open token's, and say so.
+  await expect(page.locator('#partsOf')).toHaveText('Parts of: id_token');
+  await expect(page.locator('#parts')).toHaveAccessibleName('Parts of: id_token');
   // Everything now applies to the inner token, including the key box and the checks.
   await expect(page.locator('#payloadOut')).toContainText('"sub": "user_1234"', { useInnerText: true });
   await page.locator('#secretEncoding').selectOption('text');
@@ -259,6 +263,7 @@ test('a nested token opens in place, with a breadcrumb back, at most 5 levels de
   await page.keyboard.press('Enter');
   await expect(crumbs).toBeHidden();
   await expect(page.locator('#payloadOut')).toContainText('"sub": "outer"', { useInnerText: true });
+  await expect(page.locator('#partsOf')).toHaveText('Parts of: pasted token');
 
   // cty "JWT": the payload itself is the token.
   await page.locator('#token').fill(byName('nested cty jwt').token);

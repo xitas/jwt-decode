@@ -232,6 +232,8 @@ pre .placeholder { color: var(--muted); font-family: var(--font-ui); font-size: 
   font-size: 12px; font-family: var(--font-ui);
 }
 .parts[hidden] + .parts-legend { display: none; }
+.parts-of { margin: 0; padding: 8px 12px 0; border-top: 1px solid var(--line); font-size: 12px; font-weight: 500; color: var(--muted); }
+.parts-of + .parts { border-top: 0; }
 
 /* Read by screen readers, not shown or copied. */
 .sr-only {
