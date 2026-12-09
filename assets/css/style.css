@@ -196,6 +196,17 @@ pre .placeholder { color: var(--muted); font-family: var(--font-ui); font-size: 
 .b { color: var(--syn-bool); }
 .z { color: var(--syn-null); }
 /* A key that appears more than once in its object. */
+/* Tooltips on known keys in the decoded JSON: shown on hover or focus, hidden again with Escape. */
+.tip { cursor: help; text-decoration: underline dotted var(--muted); text-underline-offset: 3px; border-radius: 2px; }
+.tip:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.tooltip {
+  /* Fixed, and placed next to its key by app.js, so the scrolling JSON box never clips it. */
+  display: none; position: fixed; z-index: 20; top: 0; left: 0; max-width: min(26em, calc(100vw - 16px));
+  padding: 6px 10px; border-radius: 6px; background: var(--solid); color: var(--solid-fg);
+  font-family: var(--font-ui); font-size: 12px; line-height: 1.45; white-space: normal; pointer-events: none;
+}
+.tip:hover + .tooltip, .tip:focus + .tooltip { display: block; }
+.tip.tip-closed + .tooltip { display: none; }
 .k.dup { text-decoration: underline wavy var(--fg); text-underline-offset: 3px; }
 .k.dup::before { content: "\26A0\FE0E" / "duplicate key"; margin-right: 0.3em; color: var(--fg); }
 

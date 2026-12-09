@@ -6,6 +6,7 @@ const { load, fixtures, baseline } = require('./helpers.js');
 const Jwt = load('jwt.js');
 const Highlight = load('highlight.js');
 const JsonText = load('json.js');
+const Registry = load('registry.js');
 
 const pretty = (v) => JSON.stringify(v, null, 2);
 
@@ -17,7 +18,10 @@ function assertOnlySpans(html) {
   const tags = html.match(/<[^>]*>/g) || [];
   let depth = 0;
   for (const t of tags) {
-    if (/^<span class="[kbszn]">$/.test(t) || /^<span class="k dup" title="[^"<>]*">$/.test(t)) depth++;
+    const ok = /^<span class="[kbszn]">$/.test(t) || /^<span class="k dup" title="[^"<>]*">$/.test(t) ||
+      /^<span class="k( dup)? tip"( title="[^"<>]*")? tabindex="0" aria-describedby="[^"<>]*">$/.test(t) ||
+      /^<span class="tooltip" role="tooltip" id="[^"<>]*">$/.test(t);
+    if (ok) depth++;
     else if (t === '</span>') depth--;
     else assert.fail('unexpected tag ' + t + ' in ' + html);
     assert.ok(depth >= 0 && depth <= 1, 'spans nested or unbalanced in ' + html);
@@ -30,9 +34,9 @@ test('every fixture is highlighted exactly as the page showed it', () => {
     const d = Jwt.decode(c.token);
     if (!d.header) continue;
     // The page formats the JSON as written (JsonText); the baseline holds the <pre> contents, which wrap it in <code>.
-    const shown = (json) => { const l = JsonText.layout(JsonText.parse(json)); return '<code>' + Highlight.json(l.text, l.marks) + '</code>'; };
-    assert.strictEqual(shown(d.json.header), baseline[c.name].header, c.name);
-    assert.strictEqual(shown(d.json.payload), baseline[c.name].payload, c.name);
+    const shown = (json, kind, prefix) => { const l = JsonText.layout(JsonText.parse(json)); return '<code>' + Highlight.json(l.text, l.marks, Registry.tooltips(l.keys, kind, prefix)) + '</code>'; };
+    assert.strictEqual(shown(d.json.header, 'header', 'tip-h-'), baseline[c.name].header, c.name);
+    assert.strictEqual(shown(d.json.payload, 'claim', 'tip-p-'), baseline[c.name].payload, c.name);
   }
 });
 
@@ -81,4 +85,32 @@ test('marked keys are flagged as duplicates, escaped like any key', () => {
 test('escape replaces &, < and > only', () => {
   assert.strictEqual(Highlight.escape('<a href="x">&amp;</a>'), '&lt;a href="x"&gt;&amp;amp;&lt;/a&gt;');
   assert.strictEqual(Highlight.escape("it's"), "it's");
+});
+
+test('known keys get a focusable span described by a tooltip', () => {
+  const tips = new Map([[4, { id: 'tip-p-0', text: 'Expires: When the token stops being valid. Source: RFC 7519.' }]]);
+  const html = Highlight.json('{\n  "exp": 1,\n  "x": 2\n}', [], tips);
+  assertOnlySpans(html);
+  assert.strictEqual(html, '{\n  <span class="k tip" tabindex="0" aria-describedby="tip-p-0">"exp"</span><span class="tooltip" role="tooltip" id="tip-p-0">Expires: When the token stops being valid. Source: RFC 7519.</span>: <span class="n">1</span>,\n  <span class="k">"x"</span>: <span class="n">2</span>\n}');
+  // A duplicate key with a description gets both.
+  const both = Highlight.json('{\n  "a": 1,\n  "a": 2\n}', [[4, 7], [14, 17]], new Map([[4, { id: 't0', text: 'x' }]]));
+  assert.match(both, /<span class="k dup tip" title="Duplicate key[^"]*" tabindex="0" aria-describedby="t0">"a"<\/span><span class="tooltip"/);
+  assertOnlySpans(both);
+});
+
+test('tooltip text and ids are escaped', () => {
+  const html = Highlight.json('{\n  "k": 1\n}', [], new Map([[4, { id: 'a"><b x="', text: '<img src=x onerror=alert(1)> & "q"' }]]));
+  assertOnlySpans(html);
+  assert.match(html, /id="a&quot;&gt;&lt;b x=&quot;"/);
+  assert.match(html, />&lt;img src=x onerror=alert\(1\)&gt; &amp; "q"<\/span>/);
+});
+
+test('Registry.tooltips: known top-level keys only, with unique ids', () => {
+  const l = JsonText.layout(JsonText.parse('{"exp":1,"custom":{"exp":2},"email":"a","constructor":3}'));
+  const tips = Registry.tooltips(l.keys, 'claim', 'tip-p-');
+  assert.deepStrictEqual([...tips.values()].map((t) => t.id), ['tip-p-0', 'tip-p-2']);
+  assert.deepStrictEqual([...tips.keys()].map((start) => l.text.slice(start, start + 7)), ['"exp": ', '"email"']);
+  assert.strictEqual(tips.get(l.keys[0].start).text, 'Expires: When the token stops being valid. Source: RFC 7519 (JSON Web Token).');
+  const h = JsonText.layout(JsonText.parse('{"alg":"RS256","x5t#S256":"a","zzz":1}'));
+  assert.deepStrictEqual([...Registry.tooltips(h.keys, 'header', 'tip-h-').values()].map((t) => t.text.split(':')[0]), ['Algorithm', 'Certificate thumbprint (SHA-256)']);
 });

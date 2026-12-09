@@ -79,3 +79,11 @@ test('duplicates names each repeated key with its path, once', () => {
   assert.deepStrictEqual(dups('{"a":1,"b":[1,1]}'), []);
   assert.deepStrictEqual(dups('[{"x":1,"x":2}]'), [{ name: '[0].x', count: 2 }]);
 });
+
+test('layout lists every key with its offset and depth', () => {
+  const { text, keys } = JsonText.layout(JsonText.parse('{"a":1,"b":{"c":[{"d":2}]}}'));
+  assert.deepStrictEqual(keys.map((k) => [k.name, k.depth, text.slice(k.start, k.start + k.name.length + 2)]), [
+    ['a', 1, '"a"'], ['b', 1, '"b"'], ['c', 2, '"c"'], ['d', 4, '"d"']
+  ]);
+  assert.deepStrictEqual(JsonText.layout(JsonText.parse('[1]')).keys, []);
+});

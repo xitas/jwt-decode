@@ -151,10 +151,25 @@ var Registry = (function () {
     return null;
   }
 
+  /*
+   * Tooltips for the known top-level keys from JsonText.layout, for
+   * Highlight.json: a Map from each key's offset to { id, text }. kind is
+   * "header" or "claim"; ids start with prefix and are unique per call.
+   */
+  function tooltips(keys, kind, prefix) {
+    const lookup = kind === 'header' ? header : claim;
+    const tips = new Map();
+    keys.filter((k) => k.depth === 1).forEach((k, i) => {
+      const e = lookup(k.name);
+      if (e) tips.set(k.start, { id: prefix + i, text: e.label + ': ' + e.text + ' Source: ' + e.source + '.' });
+    });
+    return tips;
+  }
+
   /* Names of the claims that are times, such as exp and auth_time. */
   const TIME_CLAIMS = Object.keys(CLAIMS).filter((n) => CLAIMS[n].kind === 'time');
 
-  return { CLAIMS, HEADER, GROUPS, TIME_CLAIMS, claim, header, groupClaims, asList };
+  return { CLAIMS, HEADER, GROUPS, TIME_CLAIMS, claim, header, groupClaims, asList, tooltips };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = Registry;

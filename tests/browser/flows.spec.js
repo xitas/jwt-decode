@@ -23,9 +23,9 @@ test('paste and decode: header, payload, claims, parts and signature', async ({ 
 
   await expect(page.locator('#status')).toHaveAttribute('data-state', 'ok');
   await expect(page.locator('#status .pill')).toHaveText('Decoded');
-  await expect(page.locator('#headerOut')).toContainText('"alg": "RS256"');
+  await expect(page.locator('#headerOut')).toContainText('"alg": "RS256"', { useInnerText: true }); // visible text, without tooltips
   await expect(page.locator('#headerOut .k').first()).toHaveText('"alg"');
-  await expect(page.locator('#payloadOut')).toContainText('"sub": "user_1234"');
+  await expect(page.locator('#payloadOut')).toContainText('"sub": "user_1234"', { useInnerText: true }); // visible text, without tooltips
   await expect(page.locator('#parts span.h')).toHaveText(c.token.split('.')[0]);
   await expect(page.locator('#parts span.g')).toHaveText(c.token.split('.')[2]);
   await expect(page.locator('#sigOut')).toHaveText(c.token.split('.')[2]);
@@ -54,7 +54,7 @@ test('sample and Clear, by mouse and keyboard', async ({ page }) => {
   await expect(page.locator('#key')).toHaveValue(/^[A-Za-z0-9_-]{43}$/);
   await expect(page.locator('#secretEncoding')).toHaveValue('base64');
   await expect(page.locator('#findings')).toHaveText('No problems found.');
-  await expect(page.locator('#payloadOut')).toContainText('"name": "Amina Rauf"');
+  await expect(page.locator('#payloadOut')).toContainText('"name": "Amina Rauf"', { useInnerText: true }); // visible text, without tooltips
 
   // Clear by keyboard empties both fields and puts focus back in the token box.
   await page.locator('#btnClear').focus();
@@ -170,6 +170,42 @@ test('a PKCS#1 key is converted, described and offered as PEM and JWK to copy', 
   await page.locator('#key').fill('k'.repeat(40));
   await expect(details).toHaveText('Understood: HMAC secret, 40 bytes.');
   await expect(details.locator('.convert')).toHaveCount(0);
+});
+
+test('known keys explain themselves in a tooltip, by mouse and by keyboard', async ({ page }) => {
+  await openApp(page, '/');
+  const exp = page.locator('#payloadOut .tip', { hasText: '"exp"' });
+  const tooltip = page.locator('#' + await exp.getAttribute('aria-describedby'));
+  await expect(tooltip).toBeHidden();
+  await expect(tooltip).toHaveAttribute('role', 'tooltip');
+  await expect(tooltip).toHaveText('Expires: When the token stops being valid. Source: RFC 7519 (JSON Web Token).');
+
+  // Mouse: shown on hover, hidden with Escape, shown again on the next hover.
+  await exp.hover();
+  await expect(tooltip).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tooltip).toBeHidden();
+  await page.locator('h1').hover();
+  await exp.hover();
+  await expect(tooltip).toBeVisible();
+  await page.locator('h1').hover();
+
+  // Keyboard: Tab reaches the keys, focus shows the tooltip, Escape hides it.
+  const alg = page.locator('#headerOut .tip', { hasText: '"alg"' });
+  await alg.focus();
+  await expect(alg).toBeFocused();
+  const algTip = page.locator('#' + await alg.getAttribute('aria-describedby'));
+  await expect(algTip).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(algTip).toBeHidden();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#headerOut .tip', { hasText: '"typ"' })).toBeFocused();
+  await expect(page.locator('#headerOut .tooltip', { hasText: /^Type:/ })).toBeVisible();
+
+  // Screen readers get the description from aria-describedby.
+  await expect(alg).toHaveAccessibleDescription(/^Algorithm: How the token is signed/);
+  // Unknown names have no tooltip and are not tab stops.
+  await expect(page.locator('#payloadOut .k', { hasText: '"role"' })).not.toHaveAttribute('tabindex', '0');
 });
 
 test('the risky examples in the sample menu each show their problem', async ({ page }) => {
@@ -383,8 +419,8 @@ test('errors and warnings are shown, and cleared by a good token', async ({ page
 
   // Large numbers show every digit, and a time claim too large to be exact says so.
   await token.fill(byName('large numbers').token);
-  await expect(page.locator('#payloadOut')).toContainText('"id": 12345678901234567890');
-  await expect(page.locator('#payloadOut')).toContainText('"ratio": 1.50');
+  await expect(page.locator('#payloadOut')).toContainText('"id": 12345678901234567890', { useInnerText: true }); // visible text, without tooltips
+  await expect(page.locator('#payloadOut')).toContainText('"ratio": 1.50', { useInnerText: true }); // visible text, without tooltips
   await expect(page.locator('#findings li .text')).toHaveText([/"exp" claim, 99999999999999999999, is too large to be exact/]);
   await expect(page.locator('#claims dd').nth(1)).toHaveText('99999999999999999999Too large to be exact');
 

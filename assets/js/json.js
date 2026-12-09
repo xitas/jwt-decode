@@ -84,13 +84,15 @@ var JsonText = (function () {
    * Pretty text laid out like JSON.stringify(value, null, 2), but with numbers
    * exactly as written, keys in written order and repeated keys kept. Strings
    * are written the way JSON.stringify writes them, so escapes like é
-   * read as é. Returns { text, marks }: marks are [start, end] offsets in text
-   * of every key that appears more than once in its object.
+   * read as é. Returns { text, marks, keys }: marks are [start, end] offsets
+   * in text of every key that appears more than once in its object, and keys
+   * lists every key as { start, name, depth }, where depth 1 is the top level.
    */
   function layout(tree) {
     let text = '';
     const marks = [];
-    const walk = (node, indent) => {
+    const keys = [];
+    const walk = (node, indent, depth) => {
       const inner = indent + '  ';
       if (node.type === 'object' || node.type === 'array') {
         const list = node.type === 'object' ? node.members : node.items;
@@ -103,10 +105,11 @@ var JsonText = (function () {
           if (counts) {
             const key = JSON.stringify(item.key);
             if (counts.get(item.key) > 1) marks.push([text.length, text.length + key.length]);
+            keys.push({ start: text.length, name: item.key, depth: depth + 1 });
             text += key + ': ';
-            walk(item.value, inner);
+            walk(item.value, inner, depth + 1);
           } else {
-            walk(item, inner);
+            walk(item, inner, depth + 1);
           }
           text += i < list.length - 1 ? ',\n' : '\n';
         });
@@ -115,8 +118,8 @@ var JsonText = (function () {
         text += node.type === 'string' ? JSON.stringify(JSON.parse(node.raw)) : node.raw;
       }
     };
-    walk(tree, '');
-    return { text, marks };
+    walk(tree, '', 0);
+    return { text, marks, keys };
   }
 
   const format = (tree) => layout(tree).text;

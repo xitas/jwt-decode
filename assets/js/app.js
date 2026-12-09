@@ -262,8 +262,8 @@
     const payload = JsonText.layout(payloadTree);
     headerText = header.text;
     payloadText = payload.text;
-    el.headerOut.innerHTML = Highlight.json(header.text, header.marks);
-    el.payloadOut.innerHTML = Highlight.json(payload.text, payload.marks);
+    el.headerOut.innerHTML = Highlight.json(header.text, header.marks, Registry.tooltips(header.keys, 'header', 'tip-h-'));
+    el.payloadOut.innerHTML = Highlight.json(payload.text, payload.marks, Registry.tooltips(payload.keys, 'claim', 'tip-p-'));
 
     if (d.parts[2]) {
       el.sigOut.textContent = d.parts[2];
@@ -476,6 +476,35 @@
   el.skew.addEventListener('change', refreshTimes);
   el.checkAt.addEventListener('input', refreshTimes);
   el.checkNow.addEventListener('click', () => { el.checkAt.value = ''; refreshTimes(); });
+  /* ---------- Tooltips ---------- */
+  // Known keys show a tooltip on hover or keyboard focus (CSS). Escape hides
+  // it until the pointer or focus leaves the key.
+  // The tooltip is position: fixed, so put it under its key, inside the window,
+  // or above the key when there is no room below.
+  function placeTip(key) {
+    const tip = document.getElementById(key.getAttribute('aria-describedby'));
+    if (!tip) return;
+    const r = key.getBoundingClientRect();
+    const w = tip.offsetWidth;
+    const h = tip.offsetHeight;
+    tip.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+    tip.style.top = (r.bottom + 6 + h > window.innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
+  }
+  const placeFrom = (e) => {
+    const key = e.target.closest && e.target.closest('.tip');
+    if (key) requestAnimationFrame(() => placeTip(key)); // after :hover or :focus has shown it
+  };
+  document.addEventListener('mouseover', placeFrom);
+  document.addEventListener('focusin', placeFrom);
+  document.addEventListener('scroll', () => document.querySelectorAll('.tip:hover, .tip:focus').forEach(placeTip), true);
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    document.querySelectorAll('.tip:hover, .tip:focus').forEach((t) => t.classList.add('tip-closed'));
+  });
+  const reopen = (e) => { if (e.target.classList && e.target.classList.contains('tip')) e.target.classList.remove('tip-closed'); };
+  document.addEventListener('focusout', reopen);
+  document.addEventListener('mouseout', reopen);
+
   /* ---------- Sample menu ---------- */
   // A menu button: Enter, Space or a click opens it with focus on the first
   // item; arrow keys, Home and End move; Escape closes it; Tab or a click
