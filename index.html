@@ -177,17 +177,19 @@
       1. base64url.js  B64        Base64URL and UserError
       2. jwt.js        Jwt        split and decode a token          (needs B64)
       3. json.js       JsonText   JSON exactly as written in it
-      4. claims.js     Claims     claim names, times, expiry
-      5. keys.js       Keys       supported algorithms, PEM keys    (needs B64)
-      6. checks.js     Checks     security checks on a token        (needs B64, Claims, JsonText, Keys)
-      7. highlight.js  Highlight  escaped JSON highlighting
-      8. verify.js     Verify     Web Crypto signature checks       (needs B64, Keys)
-      9. theme.js      Theme      the System / Light / Dark switch  (page UI)
-     10. app.js        (none)     the page UI                       (needs 1 to 8)
+      4. registry.js   Registry   known claim and header names
+      5. claims.js     Claims     claim names, times, expiry
+      6. keys.js       Keys       every kind of key, PEM to JWK     (needs B64)
+      7. checks.js     Checks     security checks on a token        (needs B64, Claims, JsonText, Keys)
+      8. highlight.js  Highlight  escaped JSON highlighting
+      9. verify.js     Verify     Web Crypto signature checks       (needs B64, Keys)
+     10. theme.js      Theme      the System / Light / Dark switch  (page UI)
+     11. app.js        (none)     the page UI                       (needs 1 to 9)
   -->
   <script src="assets/js/base64url.js" defer></script>
   <script src="assets/js/jwt.js" defer></script>
   <script src="assets/js/json.js" defer></script>
+  <script src="assets/js/registry.js" defer></script>
   <script src="assets/js/claims.js" defer></script>
   <script src="assets/js/keys.js" defer></script>
   <script src="assets/js/checks.js" defer></script>
