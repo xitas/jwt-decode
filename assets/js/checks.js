@@ -79,6 +79,7 @@ var Checks = (function (B64, Claims, JsonText, Keys) {
 
   /* No expiry, and time claims that are not plain numbers of seconds. */
   function timeValues(d) {
+    if (d.innerToken) return []; // the payload is another token, which has its own claims
     const out = [];
     if (!('exp' in d.payload)) out.push(finding('no-exp', 'medium', 'There is no "exp" claim, so this token never expires.'));
     // The payload's values as written, to quote numbers that JSON.parse rounded.

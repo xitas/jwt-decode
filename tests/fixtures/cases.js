@@ -159,6 +159,8 @@ function build() {
     { name: 'large numbers', token: rawToken('{"alg":"HS256"}', '{"sub":"x","id":12345678901234567890,"exp":99999999999999999999,"ratio":1.50,"big":2E+3,"tiny":-0.000001e-1}', HS_SECRET), key: HS_SECRET },
     { name: 'duplicate keys', token: rawToken('{"alg":"HS256","typ":"JWT","alg":"none"}', '{"sub":"x","exp":' + (NOW + HOUR) + ',"user":{"id":1,"id":2,"id":3},"exp":' + (NOW + 90 * DAY) + '}', HS_SECRET), key: HS_SECRET },
     { name: 'oidc and oauth claims', token: jwt({ alg: 'HS256', typ: 'JWT' }, { iss: 'https://login.example.com', sub: 'u-42', aud: ['app-1', 'api'], exp: NOW + 2 * HOUR, iat: NOW - HOUR, auth_time: NOW - 2 * HOUR, updated_at: NOW - 30 * DAY, email: 'ada@example.com', email_verified: true, given_name: 'Ada', amr: ['pwd', 'otp'], scope: 'openid profile  email', roles: ['admin', 'editor'], client_id: 'web-app', tenant: 'acme', features: { beta: true } }, HS_SECRET), key: HS_SECRET },
+    { name: 'nested id_token', token: jwt({ alg: 'HS256', typ: 'JWT' }, { sub: 'outer', exp: NOW + HOUR, id_token: hs256, version: '1.2.3' }, HS_SECRET), key: HS_SECRET },
+    { name: 'nested cty jwt', token: rawToken(JSON.stringify({ alg: 'HS256', cty: 'JWT' }), hs256, HS_SECRET), key: HS_SECRET },
     { name: 'unicode payload', token: jwt({ alg: 'HS256' }, { name: 'Zoë 日本 🚀', exp: NOW + 400 * DAY }, HS_SECRET), key: HS_SECRET },
     { name: 'whitespace only', token: '  \n\t ' }
   ];

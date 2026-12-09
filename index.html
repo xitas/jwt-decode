@@ -55,6 +55,7 @@
     <div id="status" class="status" role="status" aria-live="polite" data-state="empty">
       <span class="pill">Ready</span><span class="msg">Paste a token on the left to begin.</span>
     </div>
+    <nav id="crumbs" class="crumbs" aria-label="Nested tokens" hidden><ol></ol></nav>
 
     <div class="layout">
       <div class="col">
@@ -146,7 +147,10 @@
         <section class="pane" aria-label="Payload">
           <div class="pane-head">
             <span class="title pay">Payload</span>
-            <button id="copyPayload" class="small" type="button">Copy</button>
+            <span class="actions">
+              <button id="openPayload" class="small" type="button" hidden>Decode this token</button>
+              <button id="copyPayload" class="small" type="button">Copy</button>
+            </span>
           </div>
           <pre id="payloadOut" tabindex="0"><code></code></pre>
         </section>

@@ -15,7 +15,7 @@
     btnSample: $('btnSample'), sampleMenu: $('sampleMenu'), btnClear: $('btnClear'),
     headerOut: $('headerOut').querySelector('code'), payloadOut: $('payloadOut').querySelector('code'), sigOut: $('sigOut').querySelector('code'),
     sigMeta: $('sigMeta'), claimsPane: $('claimsPane'), claims: $('claims'),
-    copyHeader: $('copyHeader'), copyPayload: $('copyPayload'),
+    copyHeader: $('copyHeader'), copyPayload: $('copyPayload'), openPayload: $('openPayload'), crumbs: $('crumbs'),
     key: $('key'), keyLabel: $('keyLabel'), keyHint: $('keyHint'), encoding: $('secretEncoding'), encodingRow: $('encodingRow'),
     verifyAlg: $('verifyAlg'), verifyResult: $('verifyResult'), keyDetails: $('keyDetails'),
     skew: $('skew'), checkAt: $('checkAt'), checkNow: $('checkNow')
@@ -143,6 +143,16 @@
     } else {
       dd.textContent = Array.isArray(v) ? v.join(', ') : (v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v));
     }
+    // A claim holding a token can be opened in place, up to the depth limit.
+    if (Jwt.looksLikeToken(v) && Jwt.canOpenAt(stack.length)) {
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'small open-nested';
+      open.textContent = 'Decode this token';
+      open.setAttribute('aria-label', 'Decode the token in ' + key);
+      open.addEventListener('click', () => openNested(key, v.trim()));
+      dd.appendChild(open);
+    }
     if (entry) {
       const about = document.createElement('span');
       about.className = 'about';
@@ -244,7 +254,7 @@
    */
   function update() {
     try {
-      const d = Jwt.decode(el.token.value);
+      const d = Jwt.decode(openText());
       if (d.empty) showEmpty();
       else if (d.error) showError(d.error);
       else showToken(d);
@@ -292,9 +302,11 @@
     const header = JsonText.layout(JsonText.parse(d.json.header));
     const payload = JsonText.layout(payloadTree);
     headerText = header.text;
-    payloadText = payload.text;
+    payloadText = d.innerToken || payload.text;
     el.headerOut.innerHTML = Highlight.json(header.text, header.marks, Registry.tooltips(header.keys, 'header', 'tip-h-'));
-    el.payloadOut.innerHTML = Highlight.json(payload.text, payload.marks, Registry.tooltips(payload.keys, 'claim', 'tip-p-'));
+    if (d.innerToken) el.payloadOut.textContent = d.innerToken; // cty "JWT": the payload is another token
+    else el.payloadOut.innerHTML = Highlight.json(payload.text, payload.marks, Registry.tooltips(payload.keys, 'claim', 'tip-p-'));
+    el.openPayload.hidden = !(d.innerToken && Jwt.canOpenAt(stack.length));
 
     if (d.parts[2]) {
       el.sigOut.textContent = d.parts[2];
@@ -463,9 +475,68 @@
     }
   }
 
+  /* ---------- Nested tokens ---------- */
+  /*
+   * The tokens opened inside the pasted one, outermost first: { label, token }.
+   * Empty when the pasted token itself is shown. Everything on the page (key
+   * box, signature check, security checks) applies to the open token.
+   */
+  let stack = [];
+  const openText = () => (stack.length ? stack[stack.length - 1].token : el.token.value);
+
+  function openNested(label, token) {
+    if (!Jwt.canOpenAt(stack.length)) return;
+    stack.push({ label, token });
+    update();
+    renderCrumbs();
+    el.crumbs.querySelector('[aria-current]').focus();
+  }
+
+  function closeTo(depth) {
+    stack = stack.slice(0, depth);
+    update();
+    renderCrumbs();
+    const target = el.crumbs.hidden ? el.token : el.crumbs.querySelector('[aria-current]');
+    target.focus();
+  }
+
+  /* "Outer token › id_token › payload": earlier steps are buttons back to that token. */
+  function renderCrumbs() {
+    const ol = el.crumbs.querySelector('ol');
+    ol.innerHTML = '';
+    el.crumbs.hidden = stack.length === 0;
+    const names = ['Outer token'].concat(stack.map((s) => s.label));
+    names.forEach((name, i) => {
+      const li = document.createElement('li');
+      if (i < names.length - 1) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'small';
+        b.textContent = name;
+        b.addEventListener('click', () => closeTo(i));
+        li.appendChild(b);
+      } else {
+        const here = document.createElement('span');
+        here.textContent = name;
+        here.setAttribute('aria-current', 'location');
+        here.tabIndex = -1;
+        li.appendChild(here);
+      }
+      ol.appendChild(li);
+    });
+  }
+
+  /* Back to the pasted token, when it changes. */
+  function resetNested() {
+    if (!stack.length) return;
+    stack = [];
+    renderCrumbs();
+  }
+
   /* ---------- Sample ---------- */
   async function loadSample(kind) {
     const sample = await Verify.makeSample(kind);
+    resetNested();
     el.token.value = sample.token;
     el.key.value = sample.key;
     el.encoding.value = sample.encoding;
@@ -501,7 +572,8 @@
 
   /* ---------- Events ---------- */
   let timer = null;
-  el.token.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(update, 150); });
+  el.token.addEventListener('input', () => { resetNested(); clearTimeout(timer); timer = setTimeout(update, 150); });
+  el.openPayload.addEventListener('click', () => { if (cur && cur.innerToken) openNested('payload', cur.innerToken); });
   el.key.addEventListener('input', () => { clearTimeout(el.key._t); el.key._t = setTimeout(verify, 200); });
   el.encoding.addEventListener('change', verify);
   el.skew.addEventListener('change', refreshTimes);
@@ -571,7 +643,7 @@
     else if (e.key === 'Tab') closeMenu(false);
   });
   document.addEventListener('click', (e) => { if (!e.target.closest('.menu')) closeMenu(false); });
-  el.btnClear.addEventListener('click', () => { el.token.value = ''; el.key.value = ''; update(); el.token.focus(); });
+  el.btnClear.addEventListener('click', () => { resetNested(); el.token.value = ''; el.key.value = ''; update(); el.token.focus(); });
   el.copyHeader.addEventListener('click', () => copyText(el.copyHeader, headerText, el.headerOut));
   el.copyPayload.addEventListener('click', () => copyText(el.copyPayload, payloadText, el.payloadOut));
 

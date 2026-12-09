@@ -236,6 +236,53 @@ test('the claims table groups every claim, with descriptions, dates and lists', 
   await expect(row('amr').locator('li')).toHaveText(['pwd', 'otp']);
 });
 
+test('a nested token opens in place, with a breadcrumb back, at most 5 levels deep', async ({ page }) => {
+  await openApp(page, '/');
+  const crumbs = page.locator('#crumbs');
+  const outer = byName('nested id_token');
+  await page.locator('#token').fill(outer.token);
+  await expect(crumbs).toBeHidden();
+  // Only the real token gets a button, not the version number that looks like one.
+  await expect(page.locator('#claims .open-nested')).toHaveCount(1);
+  await page.locator('#claims .open-nested').click();
+  await expect(crumbs).toBeVisible();
+  await expect(crumbs.locator('li')).toHaveText(['Outer token', 'id_token']);
+  await expect(crumbs.locator('[aria-current]')).toBeFocused();
+  // Everything now applies to the inner token, including the key box and the checks.
+  await expect(page.locator('#payloadOut')).toContainText('"sub": "user_1234"', { useInnerText: true });
+  await page.locator('#secretEncoding').selectOption('text');
+  await page.locator('#key').fill(byName('hs256 valid').key);
+  await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'ok');
+  await expect(page.locator('#token')).toHaveValue(outer.token); // the pasted token is untouched
+  // Back to the outer token by the breadcrumb, by keyboard.
+  await crumbs.locator('button', { hasText: 'Outer token' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(crumbs).toBeHidden();
+  await expect(page.locator('#payloadOut')).toContainText('"sub": "outer"', { useInnerText: true });
+
+  // cty "JWT": the payload itself is the token.
+  await page.locator('#token').fill(byName('nested cty jwt').token);
+  await expect(page.locator('#openPayload')).toBeVisible();
+  await page.locator('#openPayload').click();
+  await expect(crumbs.locator('li')).toHaveText(['Outer token', 'payload']);
+  await expect(page.locator('#claims dt code').first()).toHaveText('iss');
+
+  // Six tokens inside each other: the page opens five levels, then stops offering.
+  const crypto = require('crypto');
+  const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const sign = (h, p) => { const i = enc(h) + '.' + enc(p); return i + '.' + crypto.createHmac('sha256', 'k'.repeat(32)).update(i).digest('base64url'); };
+  let t = sign({ alg: 'HS256' }, { level: 6 });
+  for (let level = 5; level >= 0; level--) t = sign({ alg: 'HS256' }, { level, inner: t });
+  await page.locator('#token').fill(t);
+  for (let i = 1; i <= 5; i++) await page.locator('#claims .open-nested').click();
+  await expect(crumbs.locator('li')).toHaveCount(6);
+  await expect(page.locator('#claims dd').first()).toHaveText('5');
+  await expect(page.locator('#claims .open-nested')).toHaveCount(0);
+  // Typing in the token box goes back to the pasted token.
+  await page.locator('#token').fill(byName('hs256 valid').token);
+  await expect(crumbs).toBeHidden();
+});
+
 test('the risky examples in the sample menu each show their problem', async ({ page }) => {
   await openApp(page, '/');
   const pick = async (kind) => {

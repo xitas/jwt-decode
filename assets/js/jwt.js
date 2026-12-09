@@ -49,6 +49,14 @@ var Jwt = (function (B64) {
       const h = readPart(parts[0], 'header');
       const header = h.value;
       if (!isObject(header)) return { error: 'The header must be a JSON object.' };
+      // cty "JWT": the payload is another token, not claims (a nested JWT).
+      if (typeof header.cty === 'string' && header.cty.toUpperCase() === 'JWT') {
+        const inner = payloadText(parts[1]);
+        if (inner !== null && looksLikeToken(inner)) {
+          if (!/^[A-Za-z0-9_-]*$/.test(parts[2]) || parts[2].length % 4 === 1) return { error: 'The signature is not valid Base64URL text.' };
+          return { token: t, parts, header, payload: {}, json: { header: h.json, payload: '{}' }, innerToken: inner.trim() };
+        }
+      }
       const p = readPart(parts[1], 'payload');
       const payload = p.value;
       if (!isObject(payload)) return { error: 'The payload must be a JSON object of claims.' };
@@ -61,7 +69,47 @@ var Jwt = (function (B64) {
     }
   }
 
-  return { isObject, parsePart, decode };
+  /* A part's bytes as UTF-8 text, or null if it isn't Base64URL or UTF-8. */
+  function payloadText(part) {
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(B64.toBytes(part)); } catch (e) { return null; }
+  }
+
+  /* How many tokens deep the page opens nested tokens. */
+  const MAX_DEPTH = 5;
+  /* Whether a token open at depth (0 for the pasted one) may open a token inside it. */
+  const canOpenAt = (depth) => depth < MAX_DEPTH;
+
+  /*
+   * Whether a value is a token, not only shaped like one: three (or five,
+   * for JWE) Base64URL parts whose header decodes to a JSON object with an
+   * "alg" (or "enc") text field. Version numbers and dotted names don't count.
+   */
+  function looksLikeToken(value) {
+    if (typeof value !== 'string') return false;
+    const t = value.trim();
+    if (t.length > 100000 || !/^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]*){2}$|^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]*){4}$/.test(t)) return false;
+    const text = payloadText(t.split('.')[0]);
+    if (text === null) return false;
+    let header;
+    try { header = JSON.parse(text); } catch (e) { return false; }
+    return isObject(header) && (typeof header.alg === 'string' || typeof header.enc === 'string');
+  }
+
+  /*
+   * Tokens inside a decoded token that the page can open: [{ label, token }].
+   * The payload itself when the header says cty "JWT", and any top-level
+   * claim whose text value is a token (labelled by the claim's name).
+   */
+  function nestedTokens(d) {
+    const out = [];
+    if (d.innerToken) out.push({ label: 'payload', token: d.innerToken });
+    for (const [name, value] of Object.entries(d.payload || {})) {
+      if (looksLikeToken(value)) out.push({ label: name, token: value.trim() });
+    }
+    return out;
+  }
+
+  return { isObject, parsePart, decode, MAX_DEPTH, canOpenAt, looksLikeToken, nestedTokens };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'));
 
 if (typeof module !== 'undefined' && module.exports) module.exports = Jwt;
