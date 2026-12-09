@@ -34,8 +34,9 @@ test('part count errors, and five parts are recognised as JWE', () => {
   assert.strictEqual(error(H + '.' + P), 'A JWT has 3 parts separated by dots, but this has 2.');
   assert.strictEqual(error('a.b.c.d'), 'A JWT has 3 parts separated by dots, but this has 4.');
   assert.strictEqual(error('a.b.c.d.e.f'), 'A JWT has 3 parts separated by dots, but this has 6.');
-  assert.strictEqual(error('....'), 'This looks like an encrypted token (JWE) with five parts. Only signed tokens (JWS) with three parts can be decoded here.');
-  assert.strictEqual(error(byName('jwe five parts').token), error('....'));
+  // Five parts are an encrypted token: its header is read (see jwe.test.js).
+  assert.strictEqual(Jwt.decode(byName('jwe five parts').token).jwe, true);
+  assert.strictEqual(error('....'), "The encrypted token's header decodes to text that is not valid JSON.");
 });
 
 test('bad Base64URL in the header or payload', () => {

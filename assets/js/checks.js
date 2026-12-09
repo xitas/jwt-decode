@@ -313,7 +313,24 @@ var Checks = (function (B64, Claims, JsonText, Keys) {
     return [];
   }
 
+  /*
+   * Encrypted tokens (JWE): only the protected header can be checked. Flags
+   * the outdated RSA1_5 key protection, compression (zip), and a missing alg
+   * or enc. The kid, key address and crit checks are shared with signed tokens.
+   */
+  function encryption(d) {
+    const h = d.header;
+    const out = [];
+    if (typeof h.alg !== 'string' || !h.alg) out.push(finding('jwe-no-alg', 'medium', 'The header has no "alg", so it doesn\'t say how the content key is protected.'));
+    else if (h.alg === 'RSA1_5') out.push(finding('jwe-rsa1_5', 'high', 'The content key is protected with RSA1_5, an outdated method with known attacks (Bleichenbacher\'s). RSA-OAEP should be used instead.'));
+    if (typeof h.enc !== 'string' || !h.enc) out.push(finding('jwe-no-enc', 'medium', 'The header has no "enc", so it doesn\'t say how the contents are encrypted.'));
+    if ('zip' in h) out.push(finding('jwe-zip', 'medium', 'The contents were compressed before encryption (zip). The size of compressed data can give away what it holds, so compression is best avoided.'));
+    return out;
+  }
+
   const ALL = [duplicates, algorithm, timeValues, secretStrength, keyConfusion, keyFields, critical, timeOrder, sensitiveData, keyStrength];
+  /* For an encrypted token only the header can be checked. */
+  const JWE_CHECKS = [duplicates, encryption, keyFields, critical];
 
   /*
    * Every finding for a decoded token, most serious first; within a level, in
@@ -321,11 +338,11 @@ var Checks = (function (B64, Claims, JsonText, Keys) {
    */
   function findings(d, ctx) {
     const out = [];
-    for (const check of ALL) out.push(...check(d, ctx || {}));
+    for (const check of d.jwe ? JWE_CHECKS : ALL) out.push(...check(d, ctx || {}));
     return out.map((f, i) => [f, i]).sort((a, b) => LEVELS.indexOf(a[0].level) - LEVELS.indexOf(b[0].level) || a[1] - b[1]).map(([f]) => f);
   }
 
-  return { LEVELS, UNSAFE_VERIFY, CRITICAL_FIELDS, SECRET_BYTES, EXAMPLE_SECRETS, verifyRefusal, duplicates, algorithm, timeValues, secretStrength, looksLikeKey, keyConfusion, keyFields, critical, verifyUnsupported, LONG_LIFETIME, timeOrder, luhn, looksLikeCard, sensitiveData, RSA_MIN_BITS, keyStrength, findings };
+  return { LEVELS, UNSAFE_VERIFY, CRITICAL_FIELDS, SECRET_BYTES, EXAMPLE_SECRETS, verifyRefusal, duplicates, algorithm, timeValues, secretStrength, looksLikeKey, keyConfusion, keyFields, critical, verifyUnsupported, LONG_LIFETIME, timeOrder, luhn, looksLikeCard, sensitiveData, RSA_MIN_BITS, keyStrength, encryption, findings };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'),
   typeof Claims !== 'undefined' ? Claims : require('./claims.js'),
   typeof JsonText !== 'undefined' ? JsonText : require('./json.js'),

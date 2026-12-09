@@ -34,8 +34,9 @@ var Jwt = (function (B64) {
   const parsePart = (text, name) => readPart(text, name).value;
 
   /*
-   * Returns { empty: true }, { error: message } or { token, parts, header, payload, json },
-   * where json holds the header and payload JSON text as written in the token.
+   * Returns { empty: true }, { error: message } or { token, parts, header,
+   * payload, json }, where json holds the header and payload JSON text as
+   * written in the token. For an encrypted token (five parts), see decodeJwe.
    * A pasted "Bearer " prefix and line breaks are removed first.
    */
   function decode(raw) {
@@ -43,7 +44,7 @@ var Jwt = (function (B64) {
     const t = raw.trim().replace(/^bearer(?:\s+|$)/i, '').replace(/\s+/g, '');
     if (!t) return { empty: true };
     const parts = t.split('.');
-    if (parts.length === 5) return { error: 'This looks like an encrypted token (JWE) with five parts. Only signed tokens (JWS) with three parts can be decoded here.' };
+    if (parts.length === 5) return decodeJwe(t, parts);
     if (parts.length !== 3) return { error: 'A JWT has 3 parts separated by dots, but this has ' + parts.length + '.' };
     try {
       const h = readPart(parts[0], 'header');
@@ -67,6 +68,40 @@ var Jwt = (function (B64) {
       if (e instanceof UserError) return { error: e.message };
       throw e;
     }
+  }
+
+  const JWE_PARTS = ['encryptedKey', 'iv', 'ciphertext', 'tag'];
+
+  /*
+   * An encrypted token (JWE, five parts): only its protected header can be
+   * read. Returns { token, jwe: true, parts, header, payload: {}, json, sizes },
+   * where sizes gives the bytes in the encrypted key, IV, ciphertext and tag
+   * (null for a part that isn't Base64URL), or { error } for a bad header.
+   */
+  function decodeJwe(t, parts) {
+    let h;
+    try { h = readPart(parts[0], "encrypted token's header"); } catch (e) {
+      if (e instanceof UserError) return { error: e.message };
+      throw e;
+    }
+    if (!isObject(h.value)) return { error: "The encrypted token's header must be a JSON object." };
+    const sizes = {};
+    JWE_PARTS.forEach((name, i) => {
+      const p = parts[i + 1];
+      sizes[name] = /^[A-Za-z0-9_-]*$/.test(p) && p.length % 4 !== 1 ? B64.toBytes(p).length : null;
+    });
+    return { token: t, jwe: true, parts, header: h.value, payload: {}, json: { header: h.json, payload: '{}' }, sizes };
+  }
+
+  /* The size of each part of an encrypted token, one per line, as the page shows them. */
+  function jweSizesText(sizes) {
+    const bytes = (n) => (n === null ? 'not valid Base64URL' : n.toLocaleString('en-US') + ' byte' + (n === 1 ? '' : 's'));
+    return [
+      'Encrypted key: ' + bytes(sizes.encryptedKey),
+      'Initialization vector (IV): ' + bytes(sizes.iv),
+      'Ciphertext: ' + bytes(sizes.ciphertext),
+      'Authentication tag: ' + bytes(sizes.tag)
+    ].join(String.fromCharCode(10));
   }
 
   /* A part's bytes as UTF-8 text, or null if it isn't Base64URL or UTF-8. */
@@ -109,7 +144,7 @@ var Jwt = (function (B64) {
     return out;
   }
 
-  return { isObject, parsePart, decode, MAX_DEPTH, canOpenAt, looksLikeToken, nestedTokens };
+  return { isObject, parsePart, decode, MAX_DEPTH, canOpenAt, looksLikeToken, nestedTokens, jweSizesText };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'));
 
 if (typeof module !== 'undefined' && module.exports) module.exports = Jwt;

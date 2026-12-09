@@ -37,7 +37,9 @@ test('every fixture is highlighted exactly as the page showed it', () => {
     const shown = (json, kind, prefix) => { const l = JsonText.layout(JsonText.parse(json)); return '<code>' + Highlight.json(l.text, l.marks, Registry.tooltips(l.keys, kind, prefix)) + '</code>'; };
     assert.strictEqual(shown(d.json.header, 'header', 'tip-h-'), baseline[c.name].header, c.name);
     // With cty "JWT" the payload is another token, shown as plain text.
-    const payload = d.innerToken ? '<code>' + Highlight.escape(d.innerToken) + '</code>' : shown(d.json.payload, 'claim', 'tip-p-');
+    // An encrypted token shows the size of each part instead.
+    const payload = d.jwe ? '<code>' + Jwt.jweSizesText(d.sizes) + '</code>'
+      : d.innerToken ? '<code>' + Highlight.escape(d.innerToken) + '</code>' : shown(d.json.payload, 'claim', 'tip-p-');
     assert.strictEqual(payload, baseline[c.name].payload, c.name);
   }
 });

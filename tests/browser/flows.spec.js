@@ -283,6 +283,29 @@ test('a nested token opens in place, with a breadcrumb back, at most 5 levels de
   await expect(crumbs).toBeHidden();
 });
 
+test('an encrypted token (JWE) shows its header, part sizes and checks, and asks for no key', async ({ page }) => {
+  await openApp(page, '/');
+  await page.locator('#token').fill(byName('jwe rsa1_5 with zip and kid').token);
+  const status = page.locator('#status');
+  await expect(status.locator('.pill')).toHaveText('Encrypted');
+  await expect(status.locator('.msg')).toHaveText("This token is encrypted. Its contents can't be read without the recipient's private key, and this page never asks for one.");
+  // The protected header, with descriptions.
+  await expect(page.locator('#headerOut')).toContainText('"enc": "A128CBC-HS256"', { useInnerText: true });
+  const enc = page.locator('#headerOut .tip', { hasText: '"enc"' });
+  await enc.focus();
+  await expect(page.locator('#' + await enc.getAttribute('aria-describedby'))).toHaveText(/^Content encryption: .* Source: RFC 7516 \(JSON Web Encryption\)\.$/);
+  // The size of each part.
+  await expect(page.locator('#payloadOut')).toHaveText('Encrypted key: 256 bytes\nInitialization vector (IV): 16 bytes\nCiphertext: 1,234 bytes\nAuthentication tag: 16 bytes', { useInnerText: true });
+  // No key is asked for, and nothing else pretends to be readable.
+  await expect(page.locator('#key')).toBeHidden();
+  await expect(page.locator('#verifyResult')).toHaveText('This token is encrypted, so it has no signature to check here.');
+  await expect(page.locator('#claimsPane')).toBeHidden();
+  // The header checks.
+  const findings = page.locator('#findings li[data-level]');
+  await expect(findings.locator('.text')).toContainText([/RSA1_5, an outdated method/, /kid\) contains characters/, /compressed before encryption \(zip\)/, /key set address \(jku\)/]);
+  await expect(findings.first().locator('.level')).toHaveText('High');
+});
+
 test('the risky examples in the sample menu each show their problem', async ({ page }) => {
   await openApp(page, '/');
   const pick = async (kind) => {
@@ -469,8 +492,8 @@ test('errors and warnings are shown, and cleared by a good token', async ({ page
   await expect(page.locator('#claimsPane')).toBeHidden();
   await expect(page.locator('#findings')).toHaveText('Fix the token to run the checks.');
 
-  await token.fill(byName('jwe five parts').token);
-  await expect(page.locator('#status .msg')).toContainText('encrypted token (JWE)');
+  await token.fill(byName('jwe damaged header').token);
+  await expect(page.locator('#status .msg')).toHaveText("The encrypted token's header decodes to text that is not valid JSON.");
 
   await token.fill(byName('times in milliseconds').token);
   await expect(page.locator('#findings li[data-level]')).toHaveCount(3);

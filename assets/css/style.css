@@ -105,7 +105,7 @@ body {
   padding: 2px 8px; border-radius: 99px; background: var(--surface-2); color: var(--muted);
 }
 .status .msg { min-width: 0; overflow-wrap: anywhere; }
-.status[data-state="ok"] .pill, .status[data-state="verified"] .pill { background: var(--solid); color: var(--solid-fg); }
+.status[data-state="ok"] .pill, .status[data-state="verified"] .pill, .status[data-state="jwe"] .pill { background: var(--solid); color: var(--solid-fg); }
 .status[data-state="verified"] { border-color: var(--line-strong); }
 .status[data-state="warn"], .status[data-state="invalid"], .status[data-state="bad"], .status[data-state="unsafe"] { border-color: var(--line-strong); background: var(--surface-2); }
 .status[data-state="warn"] .pill, .status[data-state="invalid"] .pill, .status[data-state="bad"] .pill, .status[data-state="unsafe"] .pill { background: var(--solid); color: var(--solid-fg); }

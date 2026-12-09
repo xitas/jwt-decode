@@ -218,6 +218,8 @@
    * pill); otherwise the pill says whether the signature was verified.
    */
   function renderStatus(d) {
+    // An encrypted token: its contents, and so its times and signature, can't be read.
+    if (d.jwe) { setStatus('jwe', 'Encrypted', JWE_TEXT, (d.findings || []).filter((f) => f.status)); return; }
     const st = timeStatus(d.payload);
     const p = d.payload;
     // Say when a token is checked at another moment than now.
@@ -257,6 +259,7 @@
       const d = Jwt.decode(openText());
       if (d.empty) showEmpty();
       else if (d.error) showError(d.error);
+      else if (d.jwe) showJwe(d);
       else showToken(d);
     } catch (e) {
       showError('This token could not be read.');
@@ -289,6 +292,32 @@
     el.sigMeta.textContent = '';
     el.claimsPane.hidden = true;
     headerText = payloadText = '';
+    updateKeyUi();
+    verify();
+  }
+
+  const JWE_TEXT = "This token is encrypted. Its contents can't be read without the recipient's private key, and this page never asks for one.";
+
+  /*
+   * An encrypted token (JWE): its protected header, with descriptions, and
+   * the size of each encrypted part. Nothing else can be read, and no key is
+   * asked for.
+   */
+  function showJwe(d) {
+    cur = d;
+    const header = JsonText.layout(JsonText.parse(d.json.header));
+    headerText = header.text;
+    payloadText = '';
+    el.headerOut.innerHTML = Highlight.json(header.text, header.marks, Registry.tooltips(header.keys, 'header', 'tip-h-'));
+    el.payloadOut.textContent = Jwt.jweSizesText(d.sizes);
+    el.openPayload.hidden = true;
+    placeholder(el.sigOut, 'An encrypted token has no signature here.');
+    el.sigMeta.textContent = '';
+    el.parts.hidden = true;
+    el.claimsPane.hidden = true;
+    runChecks();
+    sigState = 'unchecked';
+    renderStatus(d);
     updateKeyUi();
     verify();
   }
@@ -337,12 +366,13 @@
   /* ---------- Signature check ---------- */
   /* Messages shown instead of a key box, for tokens whose signature cannot be checked here. */
   const NO_KEY = {
+    encrypted: 'This token is encrypted, so it has no signature to check here.',
     none: 'This token has no signature.',
     unsupported: "Signature checks aren't available for this algorithm here."
   };
 
   /* With no token yet the box asks for a secret, the most common case. */
-  const keyKind = () => (cur ? Keys.kind(cur.header.alg) : 'secret');
+  const keyKind = () => (cur ? (cur.jwe ? 'encrypted' : Keys.kind(cur.header.alg)) : 'secret');
 
   function updateKeyUi() {
     const alg = cur && typeof cur.header.alg === 'string' ? cur.header.alg : '';
