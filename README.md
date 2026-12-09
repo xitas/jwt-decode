@@ -8,7 +8,9 @@ A JSON Web Token decoder built with plain HTML, CSS and JavaScript. Paste a toke
 
 - **Decode** the header and payload with syntax highlighting
 - **Color-coded token:** header, payload and signature are shown in different colors
-- **Standard claims explained:** issuer, subject, audience, token ID, and the times `exp`, `nbf` and `iat` as readable dates with "in 2 hours" or "3 days ago"
+- **Claims explained:** every claim, grouped as Registered, OpenID Connect, OAuth and Other, with a short description of each known one; all known times (`exp`, `nbf`, `iat`, `auth_time`, `updated_at` and others) as readable dates such as "in 2 hours", and lists such as `scope` and `roles` as lists
+- **Tooltips:** hover over or tab to a known name in the decoded header or payload to read what it means and which spec defines it
+- **Nested tokens:** a claim that holds a token, or a payload marked `cty: "JWT"`, opens in place with a breadcrumb back, up to 5 levels deep
 - **Expiry status** that tells you if a token is expired or not active yet
 - **Security checks**, each marked High, Medium or Info with a short explanation. They look for:
   - algorithm `none`, and `none` in disguise (`None`, `NONE`)
@@ -19,7 +21,8 @@ A JSON Web Token decoder built with plain HTML, CSS and JavaScript. Paste a toke
   - passwords, API keys or card numbers readable in the payload
   - RSA keys under 2048 bits and EC keys on the wrong curve
 - **Verify the signature** for `HS`, `RS`, `PS` and `ES` algorithms with 256, 384 or 512 bits, and `EdDSA` (Ed25519)
-- **Helpful errors:** wrong number of parts, bad Base64URL, invalid JSON, and encrypted (JWE) tokens
+- **Encrypted tokens (JWE):** the protected header with descriptions and the size of each part; the contents stay encrypted, and the page never asks for a private key
+- **Helpful errors:** wrong number of parts, bad Base64URL, bad UTF-8 and invalid JSON
 - **Copy** the decoded header or payload
 - **Keys in many forms:** PEM public keys (SPKI or PKCS#1), X.509 certificates, JWKs and key sets (JWKS), with the key picked by `kid`; Ed25519 for `EdDSA`
 - **Key details:** the key's type, size or curve and its JWK thumbprint, and the public key in the other format (PEM or JWK) to copy
@@ -37,6 +40,7 @@ A JSON Web Token decoder built with plain HTML, CSS and JavaScript. Paste a toke
 │       ├── base64url.js  # B64: Base64URL to bytes and back
 │       ├── jwt.js        # Jwt: split a token and decode its header and payload
 │       ├── json.js       # JsonText: show JSON exactly as written, every digit kept
+│       ├── registry.js   # Registry: what known claim and header names mean
 │       ├── claims.js     # Claims: claim names, readable times, expired or not yet active
 │       ├── checks.js     # Checks: warnings about risky tokens
 │       ├── keys.js       # Keys: supported algorithms and reading PEM public keys
