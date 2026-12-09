@@ -729,6 +729,8 @@
   let encStarted = false;
   let encRun = 0;
   let encToken = '';
+  let encTimer = null;     // a change being typed, made into a token shortly
+  let encSignedFor = null; // what encToken was signed from: the same input keeps the same token
   let encCheckKey = { text: '', encoding: 'text' }; // the key Decode needs for this token: the secret, or the public PEM
   let generated = null;  // the last generated pair, while its private key is in the box
   let pubFor = null;     // { what, jwk, pem, thumb }: the public key of the key in the box
@@ -782,6 +784,7 @@
   /* No token: the parts box says why, and Copy and Open are off. */
   function noToken(text) {
     encToken = '';
+    encSignedFor = null;
     placeholder(enc.parts, 'The token appears here.');
     enc.copy.disabled = enc.open.disabled = true;
     setEncResult('idle', text);
@@ -895,6 +898,7 @@
   }
 
   async function encode() {
+    clearTimeout(encTimer); // a change typed earlier is included now
     const run = ++encRun;
     const alg = enc.alg.value;
     showKindBoxes(alg);
@@ -925,9 +929,14 @@
     const payloadOk = checkEditor(enc.payload, enc.payloadMsg, 'payload');
     if (!headerOk || !payloadOk) { noToken('Fix the JSON in the ' + (headerOk ? 'payload' : 'header') + ' to make a token.'); return; }
     if (read.problem) { noToken(read.problem); return; }
+    // Signatures such as ECDSA differ every time, so the token is only signed
+    // again when something it is made from has changed.
+    const header = Encode.compact(enc.header.value);
+    const payload = Encode.compact(enc.payload.value);
+    const what = [header, payload, alg, kind === 'secret' ? enc.secret.value + '\u0000' + enc.secretEncoding.value : enc.key.value].join('\u0000');
     let token;
     try {
-      token = await Verify.sign(Encode.compact(enc.header.value), Encode.compact(enc.payload.value), alg, read.key);
+      token = what === encSignedFor ? encToken : await Verify.sign(header, payload, alg, read.key);
     } catch (e) {
       if (run !== encRun) return;
       if (!(e instanceof UserError)) throw e;
@@ -936,6 +945,7 @@
     }
     if (run !== encRun) return;
     encToken = token;
+    encSignedFor = what;
     encCheckKey = read.check;
     fillParts(enc.parts, token.split('.'));
     enc.copy.disabled = enc.open.disabled = false;
@@ -945,7 +955,6 @@
     renderFindings(d.error ? [] : Checks.findings(d, { key: encCheckKey.text, keyEncoding: encCheckKey.encoding, now: Date.now(), skew: 0 }), 'No problems found.', enc.findings);
   }
 
-  let encTimer = null;
   const encodeSoon = () => { clearTimeout(encTimer); encTimer = setTimeout(encode, 150); };
 
   function applyTemplate(id) {
