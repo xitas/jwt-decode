@@ -221,7 +221,94 @@ var Verify = (function (B64, Keys) {
     }
   }
 
-  return { SAMPLE_KINDS: Object.keys(SAMPLES), ed25519Supported, thumbprint, checkDetailed, resultText, checkSignature, makeSample };
+  /* ---------- Signing, for Encode mode ---------- */
+
+  /* The Web Crypto algorithm for importing and using a key with a JWT alg. */
+  function webAlgorithm(alg) {
+    const bits = alg.slice(2);
+    const hash = 'SHA-' + bits;
+    if (alg === 'EdDSA') return { importAs: { name: 'Ed25519' }, use: { name: 'Ed25519' } };
+    if (alg.startsWith('HS')) return { importAs: { name: 'HMAC', hash }, use: { name: 'HMAC' } };
+    if (alg.startsWith('RS')) return { importAs: { name: 'RSASSA-PKCS1-v1_5', hash }, use: { name: 'RSASSA-PKCS1-v1_5' } };
+    if (alg.startsWith('PS')) return { importAs: { name: 'RSA-PSS', hash }, use: { name: 'RSA-PSS', saltLength: Number(bits) / 8 } };
+    return { importAs: { name: 'ECDSA', namedCurve: Keys.CURVES[bits] }, use: { name: 'ECDSA', hash } };
+  }
+
+  /* A CryptoKey for signing: from { secret } (bytes), { pkcs8 } (DER) or { jwk }, as from Keys.readPrivateKey. */
+  async function importSigningKey(key, alg, extractable) {
+    const w = webAlgorithm(alg);
+    try {
+      if (key.secret) return await crypto.subtle.importKey('raw', key.secret, w.importAs, false, ['sign']);
+      if (key.pkcs8) return await crypto.subtle.importKey('pkcs8', key.pkcs8, w.importAs, !!extractable, ['sign']);
+      const jwk = Object.fromEntries(Object.entries(key.jwk).filter(([k]) => !['alg', 'use', 'key_ops', 'kid'].includes(k)));
+      return await crypto.subtle.importKey('jwk', jwk, w.importAs, !!extractable, ['sign']);
+    } catch (e) {
+      throw new UserError('This key can\'t be used to sign with ' + alg + '. Check that it was copied completely.');
+    }
+  }
+
+  /*
+   * Signs a token: header and payload are compact JSON text (see
+   * Encode.compact), used exactly as given. key as for importSigningKey;
+   * none for alg "none", which has an empty signature. Returns the token.
+   */
+  async function sign(header, payload, alg, key) {
+    const input = B64.fromBytes(enc.encode(header)) + '.' + B64.fromBytes(enc.encode(payload));
+    if (alg === 'none') return input + '.';
+    if (typeof crypto === 'undefined' || !crypto || !crypto.subtle) throw new UserError('Signing needs a secure page (https or localhost).');
+    if (alg === 'EdDSA' && !(await ed25519Supported())) throw new UserError("This browser can't make EdDSA signatures.");
+    const k = await importSigningKey(key, alg, false);
+    const sig = await crypto.subtle.sign(webAlgorithm(alg).use, k, enc.encode(input));
+    return input + '.' + B64.fromBytes(new Uint8Array(sig));
+  }
+
+  /* The public JWK of a private key (only its public fields), for the public key, kid and thumbprint. */
+  async function publicJwkOf(key, alg) {
+    const k = await importSigningKey(key, alg, true);
+    const jwk = await crypto.subtle.exportKey('jwk', k);
+    // Only the public members: no private fields, and none of Web Crypto's key_ops, ext or alg.
+    const members = { RSA: ['kty', 'n', 'e'], EC: ['kty', 'crv', 'x', 'y'], OKP: ['kty', 'crv', 'x'] }[jwk.kty] || [];
+    return Object.fromEntries(members.filter((m) => m in jwk).map((m) => [m, jwk[m]]));
+  }
+
+  /*
+   * A new key pair for alg, made in the browser: { privatePem, privateJwk,
+   * publicPem, publicJwk }. RSA keys are 2048 bits; EC keys are on the
+   * algorithm's curve; EdDSA uses Ed25519.
+   */
+  async function generateKeyPair(alg) {
+    const w = webAlgorithm(alg);
+    const params = alg.startsWith('RS') || alg.startsWith('PS')
+      ? { ...w.importAs, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) }
+      : w.importAs;
+    const pair = await crypto.subtle.generateKey(params, true, ['sign', 'verify']);
+    const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey));
+    const spki = new Uint8Array(await crypto.subtle.exportKey('spki', pair.publicKey));
+    const strip = (jwk) => Object.fromEntries(Object.entries(jwk).filter(([k]) => !['alg', 'ext', 'key_ops', 'use'].includes(k)));
+    return {
+      privatePem: Keys.toPem(pkcs8, 'PRIVATE KEY'),
+      privateJwk: strip(await crypto.subtle.exportKey('jwk', pair.privateKey)),
+      publicPem: Keys.toPem(spki, 'PUBLIC KEY'),
+      publicJwk: Keys.spkiToJwk(spki)
+    };
+  }
+
+  /* A strong random secret for an HS algorithm: as many bytes as its hash, as Base64URL text. */
+  function generateSecret(alg) {
+    return B64.fromBytes(crypto.getRandomValues(new Uint8Array(Number(alg.slice(2)) / 8)));
+  }
+
+  /* A random UUID (version 4), for jti. */
+  function uuid() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+    return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+  }
+
+  return { SAMPLE_KINDS: Object.keys(SAMPLES), ed25519Supported, thumbprint, checkDetailed, resultText, checkSignature, makeSample, sign, publicJwkOf, generateKeyPair, generateSecret, uuid };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'),
   typeof Keys !== 'undefined' ? Keys : require('./keys.js'));
 

@@ -505,6 +505,95 @@ var Keys = (function (B64) {
     }
   }
 
+  /* ---------- Private keys, for Encode mode only ---------- */
+
+  /*
+   * What signing with alg needs: { kind: 'secret' } for HS, { kind: 'none' },
+   * or { kind: 'RSA' | 'EC' | 'OKP', curve? }. null for algorithms this page
+   * can't sign with.
+   */
+  function signingNeeds(alg) {
+    if (alg === 'none') return { kind: 'none' };
+    if (alg === 'EdDSA') return { kind: 'OKP', curve: 'Ed25519' };
+    const m = ALG.exec(alg);
+    if (!m) return null;
+    if (m[1] === 'HS') return { kind: 'secret' };
+    if (m[1] === 'ES') return { kind: 'EC', curve: CURVES[m[2]] };
+    return { kind: 'RSA' };
+  }
+
+  /* What a PKCS#8 private key (DER) is: { type: 'RSA', bits }, { type: 'EC', curve } or { type: 'OKP', curve }, or null. */
+  function parsePkcs8(der) {
+    try {
+      const top = derExpect(der, 0, der.length, 0x30);
+      if (top.end !== der.length) return null;
+      const version = derExpect(der, top.start, top.end, 0x02);
+      const algorithm = derExpect(der, version.end, top.end, 0x30);
+      const oid = derExpect(der, algorithm.start, algorithm.end, 0x06);
+      const oidHex = toHex(der.slice(oid.start, oid.end));
+      const key = derExpect(der, algorithm.end, top.end, 0x04);
+      if (oidHex === OID.RSA || oidHex === OID.RSA_PSS) {
+        const rsa = derExpect(der, key.start, key.end, 0x30);
+        const v = derExpect(der, rsa.start, rsa.end, 0x02);
+        const n = uintBytes(der, derExpect(der, v.end, rsa.end, 0x02));
+        return { type: 'RSA', bits: (n.length - 1) * 8 + n[0].toString(2).length };
+      }
+      if (oidHex === OID.EC) {
+        const curve = derExpect(der, oid.end, algorithm.end, 0x06);
+        return { type: 'EC', curve: CURVE_BY_OID[toHex(der.slice(curve.start, curve.end))] || 'unknown' };
+      }
+      if (oidHex === OID.Ed25519) return { type: 'OKP', curve: 'Ed25519' };
+      if (oidHex === OID.Ed448) return { type: 'OKP', curve: 'Ed448' };
+      return { type: 'other' };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /* Why a private key of this type can't sign with alg, or null if it can. */
+  function signingMismatch(info, alg) {
+    const need = signingNeeds(alg);
+    const name = { RSA: 'an RSA key', EC: 'an EC key', OKP: 'an ' + (info.curve || 'OKP') + ' key' }[info.type] || 'a key of a type this page doesn\'t know';
+    if (need.kind !== info.type) return 'This is ' + name + ', but ' + alg + ' needs ' + { RSA: 'an RSA key', EC: 'an EC key on ' + need.curve, OKP: 'an Ed25519 key' }[need.kind] + '.';
+    if (need.curve && info.curve !== need.curve) return 'This key is on curve ' + info.curve + ', but ' + alg + ' needs ' + need.curve + '.';
+    return null;
+  }
+
+  /*
+   * A private key for signing with alg, in Encode mode only:
+   * { pkcs8, info } for a "BEGIN PRIVATE KEY" PEM, or { jwk, info } for a
+   * private JWK. Public keys, password-protected keys and older formats are
+   * explained. The Decode key box never calls this: it refuses private keys.
+   */
+  function readPrivateKey(text, alg) {
+    const t = text.trim();
+    if (!t) throw new UserError('Paste a private key, or generate a key pair.');
+    if (t.startsWith('{')) {
+      let jwk;
+      try { jwk = JSON.parse(t); } catch (e) { throw new UserError('The key looks like JSON, but it isn\'t valid JSON.'); }
+      if (jwk === null || typeof jwk !== 'object' || Array.isArray(jwk) || typeof jwk.kty !== 'string') throw new UserError('A JWK must be a JSON object with a "kty" field.');
+      if (Array.isArray(jwk.keys)) throw new UserError('That is a key set. Paste one private JWK to sign with.');
+      if (typeof jwk.d !== 'string') throw new UserError('That JWK is a public key. Signing needs the private key, which has a "d" field.');
+      if (jwk.alg !== undefined && jwk.alg !== alg) throw new UserError('This key is marked for ' + JSON.stringify(jwk.alg) + ' (its "alg"), but you chose ' + alg + '.');
+      if (jwk.use !== undefined && jwk.use !== 'sig') throw new UserError('This key is marked for ' + (jwk.use === 'enc' ? 'encryption' : JSON.stringify(jwk.use)) + ' (its "use"), not for signing.');
+      if (jwk.key_ops !== undefined && !(Array.isArray(jwk.key_ops) && jwk.key_ops.includes('sign'))) throw new UserError('This key\'s "key_ops" don\'t include "sign".');
+      const info = jwk.kty === 'RSA' ? { type: 'RSA', bits: jwkBytes(jwk, 'n', 'RSA').length * 8 } : { type: jwk.kty, curve: jwk.crv };
+      const problem = signingMismatch(info, alg);
+      if (problem) throw new UserError(problem);
+      return { jwk, info };
+    }
+    if (/BEGIN ENCRYPTED PRIVATE KEY/.test(t)) throw new UserError('This private key is protected with a password. Remove the password first, for example with: openssl pkcs8 -topk8 -nocrypt -in key.pem');
+    if (/BEGIN (RSA|EC) PRIVATE KEY/.test(t)) throw new UserError('This is an older private key format. Convert it to PKCS#8 ("BEGIN PRIVATE KEY"), for example with: openssl pkcs8 -topk8 -nocrypt -in key.pem');
+    if (/BEGIN (PUBLIC KEY|RSA PUBLIC KEY|CERTIFICATE)/.test(t)) throw new UserError('That is a public key. Signing needs the private key ("BEGIN PRIVATE KEY").');
+    const der = pemBlock(t, 'PRIVATE KEY');
+    if (!der) throw new UserError('Paste a private key that starts with "-----BEGIN PRIVATE KEY-----", or a private JWK.');
+    const info = parsePkcs8(der);
+    if (!info) throw new UserError('The private key could not be read. Check that it was copied completely.');
+    const problem = signingMismatch(info, alg);
+    if (problem) throw new UserError(problem);
+    return { pkcs8: der, info };
+  }
+
   /* ---------- Describing keys ---------- */
 
   /*
@@ -602,7 +691,7 @@ var Keys = (function (B64) {
   return {
     ALG, CURVES, EDDSA, SECRET_ENCODINGS, PRIVATE_FIELDS, kind, secretBytes,
     derRead, derWrite, parseSpki, describe, pkcs1ToSpki, readCertificate, certificateSummary, readPem, pemToDer, toPem,
-    jwkToSpki, spkiToJwk, jwkMismatch, readJwk, readKeySet, readKey, isSecretJwk, thumbprintInput, keySummary, publicJwk, conversions
+    jwkToSpki, spkiToJwk, jwkMismatch, readJwk, readKeySet, readKey, isSecretJwk, thumbprintInput, keySummary, publicJwk, conversions, signingNeeds, parsePkcs8, readPrivateKey
   };
 })(typeof B64 !== 'undefined' ? B64 : require('./base64url.js'));
 
