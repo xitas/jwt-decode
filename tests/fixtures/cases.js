@@ -80,7 +80,10 @@ const claims = {
   jti: 'id-0001'
 };
 
-const HS_SECRET = 'correct horse battery staple';
+// At least 32 bytes, as HS256 needs, so HS fixtures verify without findings.
+const HS_SECRET = 'correct horse battery staple, and then some more';
+// Too short for HS256: kept for the "Verified, but unsafe" case.
+const SHORT_SECRET = 'correct horse battery staple';
 const HS_SECRET_B64 = b64u(crypto.createHash('sha256').update('raw secret bytes').digest());
 const HS_SECRET_HEX = crypto.createHash('sha384').update('raw hex secret').digest('hex');
 const JWE = 'eyJhbGciOiJSU0EtT0FFUCIsImVuYyI6IkEyNTZHQ00ifQ.OKOawDo13gRp2ojaHV7LFpZcgV7T6DVZKTyKOMTYUmKoTCVJRgckCL9kiMT03JGeipsEdY3mx_etLbbWSrFr05kLzcSr4qKAq7YN7e9jwQRb23nfa6c9d-StnImGyFDbSv04uVuxIp5Zms1gNxKKK2Da14B8S4rzVRltdYwam_lDp5XnZAYpQdb76FdIKLaVmqgfwX7XWRxv2322i-vDxRfqNzo_tETKzpVLzfiwQyeyPGLBIO56YJ7eObdv0je81860ppamavo35UgoRdbYaBcoh9QcfylQr66oc6vFWXRcZ_ZT2LawVCWTIy3brGPi6UklfCpIMfIjf7iGdXKHzg.48V1_ALb6US04U3b.5eym8TW_c8SuK0ltJ3rpYIzOeDQz7TALvtu6UG9oMo4vpzs9tX_EFShS8iB7j6jiSdiwkIr3ajwQzaBtQD_A.XFBoMYUZodetZdvTiFvSkQ';
@@ -124,6 +127,7 @@ function build() {
     { name: 'bearer prefix', token: 'Bearer ' + hs256, key: HS_SECRET },
     { name: 'split over lines', token: '  ' + hs256.slice(0, 40) + '\n' + hs256.slice(40, 120) + '\r\n\t' + hs256.slice(120) + '\n', key: HS_SECRET },
     { name: 'wrong secret', token: hs256, key: 'wrong secret' },
+    { name: 'short secret', token: jwt({ alg: 'HS256', typ: 'JWT' }, claims, SHORT_SECRET), key: SHORT_SECRET },
     { name: 'secret not base64url', token: hs256, key: 'not base64!', encoding: 'base64' },
     { name: 'hs384 valid with hex secret', token: jwt({ alg: 'HS384' }, claims, Buffer.from(HS_SECRET_HEX, 'hex')), key: HS_SECRET_HEX.replace(/(..)/g, '$1 ').trim(), encoding: 'hex' },
     { name: 'secret not hex', token: hs256, key: '0x12zz', encoding: 'hex' },

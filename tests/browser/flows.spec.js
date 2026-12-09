@@ -261,7 +261,11 @@ test('verify box: secrets, Base64URL secrets and every kind of public key (Web C
   }
 
   await check('hs256 valid', undefined, 'ok');
-  // The status line says what the check found. This secret is 28 bytes, too short for HS256.
+  // The status line says what the check found.
+  await expect(page.locator('#status')).toHaveAttribute('data-state', 'verified');
+  await expect(page.locator('#status .pill')).toHaveText('Verified');
+  // A 28-byte secret verifies, but is too short for HS256.
+  await check('short secret', undefined, 'ok');
   await expect(page.locator('#status')).toHaveAttribute('data-state', 'unsafe');
   await expect(page.locator('#status .pill')).toHaveText('Verified, but unsafe');
   await check('rs256 valid', undefined, 'ok');
