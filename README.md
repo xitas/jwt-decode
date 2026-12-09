@@ -1,6 +1,6 @@
 # JWT Decoder
 
-A JSON Web Token decoder built with plain HTML, CSS and JavaScript. Paste a token to read its header, payload and claims, and check its signature. No frameworks, no build step, and your token never leaves your browser.
+A JSON Web Token decoder built with plain HTML, CSS and JavaScript. Paste a token to read its header, payload and claims, and check its signature, or make your own test tokens in Encode mode. No frameworks, no build step, and your tokens and keys never leave your browser.
 
 **Live demo:** [https://xitas.github.io/jwt-decode/](https://xitas.github.io/jwt-decode/)
 
@@ -27,6 +27,13 @@ A JSON Web Token decoder built with plain HTML, CSS and JavaScript. Paste a toke
 - **Keys in many forms:** PEM public keys (SPKI or PKCS#1), X.509 certificates, JWKs and key sets (JWKS), with the key picked by `kid`; Ed25519 for `EdDSA`
 - **Key details:** the key's type, size or curve and its JWK thumbprint, and the public key in the other format (PEM or JWK) to copy
 - Accepts a pasted `Bearer ` prefix and tokens split over several lines
+- **Encode mode:** write the header and payload as JSON, with errors shown by line and column, and sign the token in your browser:
+  - templates for an OpenID Connect ID token and an OAuth access token (RFC 9068), with times relative to now
+  - buttons that set `iat`, `nbf` or `exp` (in 15 minutes, 1 hour or 1 day) and a random `jti`, changing only that claim
+  - numbers stay exactly as typed, however large
+  - every algorithm above, and `none` for testing, with a warning
+  - a generated strong secret, or a generated key pair shown as PEM, JWK and a one-key JWKS whose `kid` is its thumbprint
+  - **Open in Decode** passes the token and the public key (never the private key) to Decode, where it shows as verified
 - **Light and dark** themes: follow your system setting, or pick one with the switch at the top
 
 ## Project structure
@@ -41,11 +48,12 @@ A JSON Web Token decoder built with plain HTML, CSS and JavaScript. Paste a toke
 │       ├── jwt.js        # Jwt: split a token and decode its header and payload
 │       ├── json.js       # JsonText: show JSON exactly as written, every digit kept
 │       ├── registry.js   # Registry: what known claim and header names mean
+│       ├── encode.js     # Encode: Encode mode's JSON text: check, compact, templates, claim buttons
 │       ├── claims.js     # Claims: claim names, readable times, expired or not yet active
 │       ├── checks.js     # Checks: warnings about risky tokens
-│       ├── keys.js       # Keys: supported algorithms and reading PEM public keys
+│       ├── keys.js       # Keys: every kind of key: PEM, certificates, JWK, JWKS, private keys for Encode
 │       ├── highlight.js  # Highlight: escaped JSON syntax highlighting
-│       ├── verify.js     # Verify: signature checks and the sample token (Web Crypto)
+│       ├── verify.js     # Verify: signatures, signing and key generation (Web Crypto)
 │       ├── theme.js      # Theme: the System / Light / Dark switch
 │       └── app.js        # The page UI
 ├── tests/                # Unit tests (Node), slow tests and browser tests (Playwright)
@@ -86,6 +94,13 @@ Then visit `http://localhost:8000`.
 
 4. Read the **Security checks**. Change **Allowed clock difference** or **Check at** to see how the token behaves with some clock difference, or at another moment. Neither is saved.
 
+To make a token, switch to **Encode**:
+
+1. Pick a template, or write the header and payload yourself. The claim buttons set times and a `jti` without touching the rest of the text.
+2. Choose the **Algorithm**. The header's `alg` follows it.
+3. Enter a secret or generate one (`HS`), or paste a private key (PKCS#8 PEM or a private JWK) or generate a key pair (`RS`, `PS`, `ES`, `EdDSA`). Use test keys only. **Clear keys** forgets them; closing the tab does too.
+4. Copy the token, or choose **Open in Decode** to see it decoded and verified.
+
 The sample token is created in your browser and signed with a strong secret made for that load (32 random bytes, shown as Base64), so you can try the signature check right away.
 
 ## Running tests
@@ -115,7 +130,7 @@ A bug that is found but not fixed yet is recorded as a test that is expected to 
 - **Decoding is not verifying.** Anyone can create a token that decodes fine. Only a successful signature check shows it was signed with the key you expect.
 - **The security checks don't prove a token is safe.** They look for common problems only.
 - The page never fetches anything a token points to, such as `jku` or `x5u` addresses, and never tries to guess a token's secret: it only checks the secret you type.
-- Never paste a private key. The page rejects keys that look private.
+- Private keys are accepted only in Encode mode's key box, and only kept in memory while the page is open. The Decode key box rejects keys that look private. Use test keys only.
 - Certificates are only used for their public key. The page shows who they are for, who issued them and when they are valid, but doesn't check the certificate chain or whether a certificate is trusted.
 - PKCS#1 keys and certificates are converted in the browser; nothing is sent anywhere.
 - `EdDSA` tokens are verified with Ed25519 keys where the browser's Web Crypto supports them; elsewhere, and for Ed448, the page says it can't check them. Algorithms such as `ES256K` can be decoded but not verified here.
