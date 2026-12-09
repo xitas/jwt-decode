@@ -183,18 +183,20 @@
       2. jwt.js        Jwt        split and decode a token          (needs B64)
       3. json.js       JsonText   JSON exactly as written in it
       4. registry.js   Registry   known claim and header names
-      5. claims.js     Claims     claim names, times, expiry
-      6. keys.js       Keys       every kind of key, PEM to JWK     (needs B64)
-      7. checks.js     Checks     security checks on a token        (needs B64, Claims, JsonText, Keys)
-      8. highlight.js  Highlight  escaped JSON highlighting
-      9. verify.js     Verify     Web Crypto signature checks       (needs B64, Keys)
-     10. theme.js      Theme      the System / Light / Dark switch  (page UI)
-     11. app.js        (none)     the page UI                       (needs 1 to 9)
+      5. encode.js     Encode     Encode mode's JSON text work
+      6. claims.js     Claims     claim names, times, expiry
+      7. keys.js       Keys       every kind of key, PEM to JWK     (needs B64)
+      8. checks.js     Checks     security checks on a token        (needs B64, Claims, JsonText, Keys)
+      9. highlight.js  Highlight  escaped JSON highlighting
+     10. verify.js     Verify     Web Crypto: verify, sign, keys    (needs B64, Keys)
+     11. theme.js      Theme      the System / Light / Dark switch  (page UI)
+     12. app.js        (none)     the page UI                       (needs 1 to 10)
   -->
   <script src="assets/js/base64url.js" defer></script>
   <script src="assets/js/jwt.js" defer></script>
   <script src="assets/js/json.js" defer></script>
   <script src="assets/js/registry.js" defer></script>
+  <script src="assets/js/encode.js" defer></script>
   <script src="assets/js/claims.js" defer></script>
   <script src="assets/js/keys.js" defer></script>
   <script src="assets/js/checks.js" defer></script>
