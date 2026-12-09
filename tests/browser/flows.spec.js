@@ -38,8 +38,9 @@ test('paste and decode: header, payload, claims, parts and signature', async ({ 
   expect(await page.locator('#parts').evaluate((el) => el.textContent.startsWith('Header: ' + el.querySelector('.h').textContent))).toBe(true);
   await expect(page.locator('#sigMeta')).toHaveText('256 bytes');
   // Each <dt> is the label followed by the claim name in <code>.
-  await expect(page.locator('#claims dt')).toHaveText(['Issueriss', 'Subjectsub', 'Audienceaud', 'Expiresexp', 'Not valid beforenbf', 'Issued atiat', 'Token IDjti']);
-  await expect(page.locator('#claims dd').nth(2)).toHaveText('my-app, admin-api');
+  await expect(page.locator('#claims .claims-group')).toHaveText(['Registered', 'OpenID Connect', 'Other']);
+  await expect(page.locator('#claims dl').first().locator('dt')).toHaveText(['Issueriss', 'Subjectsub', 'Audienceaud', 'Expiresexp', 'Not valid beforenbf', 'Issued atiat', 'Token IDjti']);
+  await expect(page.locator('#claims dd').nth(2).locator('li')).toHaveText(['my-app', 'admin-api']);
   await expect(page.locator('#keyLabel')).toHaveText('Public key (PEM or JWK)');
   await expect(page.locator('#verifyAlg')).toHaveText('alg: RS256');
   await expect(page.locator('#encodingRow')).toBeHidden();
@@ -206,6 +207,33 @@ test('known keys explain themselves in a tooltip, by mouse and by keyboard', asy
   await expect(alg).toHaveAccessibleDescription(/^Algorithm: How the token is signed/);
   // Unknown names have no tooltip and are not tab stops.
   await expect(page.locator('#payloadOut .k', { hasText: '"role"' })).not.toHaveAttribute('tabindex', '0');
+});
+
+test('the claims table groups every claim, with descriptions, dates and lists', async ({ page }) => {
+  await openApp(page, '/');
+  await page.locator('#token').fill(byName('oidc and oauth claims').token);
+  const claims = page.locator('#claims');
+  await expect(claims.locator('.claims-group')).toHaveText(['Registered', 'OpenID Connect', 'OAuth', 'Other']);
+  const group = (i) => claims.locator('dl').nth(i);
+  await expect(group(0).locator('dt code')).toHaveText(['iss', 'sub', 'aud', 'exp', 'iat']);
+  await expect(group(1).locator('dt code')).toHaveText(['auth_time', 'updated_at', 'email', 'email_verified', 'given_name', 'amr']);
+  await expect(group(2).locator('dt code')).toHaveText(['scope', 'roles', 'client_id']);
+  await expect(group(3).locator('dt')).toHaveText(['tenant', 'features']);
+  // Known claims have a label and a description; unknown ones only their name and value.
+  const row = (name) => claims.locator('dt', { has: page.locator('code', { hasText: new RegExp('^' + name + '$') }) }).locator('xpath=following-sibling::dd[1]');
+  await expect(row('client_id').locator('.about')).toHaveText('The OAuth client the token was issued to.');
+  await expect(row('tenant')).toHaveText('acme');
+  await expect(row('features')).toHaveText('{"beta":true}');
+  // Every time claim is a date, read at the clock settings.
+  await expect(row('auth_time')).toContainText('Jun 1, 2026, 10:00:00 AM');
+  await expect(row('auth_time').locator('.sub')).toHaveText('2026-06-01T10:00:00Z · 2 hours ago');
+  await expect(row('updated_at').locator('.sub')).toHaveText('2026-05-02T12:00:00Z · 30 days ago');
+  await page.locator('#checkAt').fill('2026-06-01T11:00:00');
+  await expect(row('auth_time').locator('.sub')).toHaveText('2026-06-01T10:00:00Z · 1 hour ago');
+  // Lists: scope split on spaces, roles and amr from arrays.
+  await expect(row('scope').locator('li')).toHaveText(['openid', 'profile', 'email']);
+  await expect(row('roles').locator('li')).toHaveText(['admin', 'editor']);
+  await expect(row('amr').locator('li')).toHaveText(['pwd', 'otp']);
 });
 
 test('the risky examples in the sample menu each show their problem', async ({ page }) => {
@@ -422,7 +450,7 @@ test('errors and warnings are shown, and cleared by a good token', async ({ page
   await expect(page.locator('#payloadOut')).toContainText('"id": 12345678901234567890', { useInnerText: true }); // visible text, without tooltips
   await expect(page.locator('#payloadOut')).toContainText('"ratio": 1.50', { useInnerText: true }); // visible text, without tooltips
   await expect(page.locator('#findings li .text')).toHaveText([/"exp" claim, 99999999999999999999, is too large to be exact/]);
-  await expect(page.locator('#claims dd').nth(1)).toHaveText('99999999999999999999Too large to be exact');
+  await expect(page.locator('#claims dd').nth(1)).toHaveText(/^99999999999999999999Too large to be exact/);
 
   // Duplicate keys are warned about by name and marked where they appear.
   // (The last alg is "none", which hides the key box, so clear the key first.)

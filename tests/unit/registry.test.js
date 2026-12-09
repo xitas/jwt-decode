@@ -73,3 +73,15 @@ test('asList: scope splits on spaces; list claims show arrays as lists', () => {
   assert.strictEqual(Registry.asList('custom', ['a']), null);
   assert.strictEqual(Registry.asList('scp', 'a b'), null, 'scp is not space-separated by definition');
 });
+
+test('every time claim reads as a date at a fixed clock, like exp', () => {
+  const Claims = load('claims.js');
+  const NOW = Date.UTC(2026, 5, 1, 12, 0, 0);
+  for (const name of Registry.TIME_CLAIMS) {
+    assert.strictEqual(Registry.claim(name).kind, 'time', name);
+    const info = Claims.timeInfo(NOW / 1000 - 7200, NOW);
+    assert.strictEqual(info.utc, '2026-06-01T10:00:00Z', name);
+    assert.strictEqual(info.rel, '2 hours ago', name);
+  }
+  assert.ok(Registry.TIME_CLAIMS.includes('auth_time') && Registry.TIME_CLAIMS.includes('updated_at'));
+});

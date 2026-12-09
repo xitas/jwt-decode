@@ -83,42 +83,73 @@
     el.parts.hidden = false;
   }
 
-  /* raw holds each top-level value as written in the token (JsonText.topLevel), so numbers show every digit. */
+  /*
+   * The claims table: every claim, grouped as Registered, OpenID Connect,
+   * OAuth and Other (see Registry.groupClaims). Known claims show their
+   * description; time claims are dates checked at the clock settings; list
+   * claims such as scope and roles are lists. raw holds each top-level value
+   * as written in the token (JsonText.topLevel), so numbers show every digit.
+   */
   function renderClaims(payload, raw) {
     el.claims.innerHTML = '';
-    let count = 0;
-    Claims.NAMES.forEach(([key, label]) => {
-      if (!(key in payload)) return;
-      count++;
-      const v = payload[key];
-      const dt = document.createElement('dt');
-      dt.textContent = label;
-      const code = document.createElement('code');
-      code.textContent = key;
-      dt.appendChild(code);
+    const groups = Registry.groupClaims(payload);
+    for (const g of groups) {
+      const h = document.createElement('h3');
+      h.className = 'claims-group';
+      h.textContent = g.title;
+      const dl = document.createElement('dl');
+      dl.className = 'claims';
+      for (const { name, entry } of g.claims) dl.append(...claimRow(name, entry, payload, raw));
+      el.claims.append(h, dl);
+    }
+    el.claimsPane.hidden = groups.length === 0;
+  }
 
-      const dd = document.createElement('dd');
-      if (['exp', 'nbf', 'iat'].includes(key) && isNum(v) && timeInfo(v)) {
-        const info = timeInfo(v);
-        dd.appendChild(document.createTextNode(info.local));
-        if (key === 'exp' || key === 'nbf') {
-          const st = timeStatus(payload);
-          if (key === 'exp' && st === 'expired') dd.appendChild(tag('Expired', 'bad'));
-          else if (key === 'nbf' && st === 'notyet') dd.appendChild(tag('Not active yet', 'wait'));
-        }
-        const sub = document.createElement('span');
-        sub.className = 'sub';
-        sub.textContent = info.utc + ' · ' + info.rel;
-        dd.appendChild(sub);
-      } else if (typeof v === 'number' && raw[key] !== undefined) {
-        dd.textContent = raw[key];
-        if (['exp', 'nbf', 'iat'].includes(key) && Claims.tooLarge(v)) dd.appendChild(tag('Too large to be exact', 'bad'));
-      } else {
-        dd.textContent = Array.isArray(v) ? v.join(', ') : (typeof v === 'object' ? JSON.stringify(v) : String(v));
+  function claimRow(key, entry, payload, raw) {
+    const v = payload[key];
+    const dt = document.createElement('dt');
+    if (entry) dt.textContent = entry.label;
+    const code = document.createElement('code');
+    code.textContent = key;
+    dt.appendChild(code);
+
+    const dd = document.createElement('dd');
+    const isTime = entry && entry.kind === 'time';
+    const list = Registry.asList(key, v);
+    if (isTime && isNum(v) && timeInfo(v)) {
+      const info = timeInfo(v);
+      dd.appendChild(document.createTextNode(info.local));
+      if (key === 'exp' || key === 'nbf') {
+        const st = timeStatus(payload);
+        if (key === 'exp' && st === 'expired') dd.appendChild(tag('Expired', 'bad'));
+        else if (key === 'nbf' && st === 'notyet') dd.appendChild(tag('Not active yet', 'wait'));
       }
-      el.claims.append(dt, dd);
-    });
-    el.claimsPane.hidden = count === 0;
+      const sub = document.createElement('span');
+      sub.className = 'sub';
+      sub.textContent = info.utc + ' · ' + info.rel;
+      dd.appendChild(sub);
+    } else if (list) {
+      const ul = document.createElement('ul');
+      ul.className = 'claim-list';
+      for (const item of list) {
+        const li = document.createElement('li');
+        li.textContent = item;
+        ul.appendChild(li);
+      }
+      dd.appendChild(ul);
+    } else if (typeof v === 'number' && raw[key] !== undefined) {
+      dd.textContent = raw[key];
+      if (isTime && Claims.tooLarge(v)) dd.appendChild(tag('Too large to be exact', 'bad'));
+    } else {
+      dd.textContent = Array.isArray(v) ? v.join(', ') : (v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v));
+    }
+    if (entry) {
+      const about = document.createElement('span');
+      about.className = 'about';
+      about.textContent = entry.text;
+      dd.appendChild(about);
+    }
+    return [dt, dd];
   }
 
   function tag(text, kind) {
