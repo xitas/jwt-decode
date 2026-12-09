@@ -20,5 +20,13 @@ test('loads from file:// with no console errors or external requests, and verifi
     await enterCase(page, cases.find((c) => c.name === name));
     await expect(page.locator('#verifyResult'), name).toHaveAttribute('data-state', 'ok');
   }
+  // Encode mode signs with Web Crypto too: a generated key pair, checked in Decode.
+  expect(await page.evaluate(() => typeof Encode)).toBe('object');
+  await page.locator('#tabEncode').click();
+  await page.locator('#encAlg').selectOption('PS256');
+  await page.getByRole('button', { name: 'Generate a key pair' }).click();
+  await expect(page.locator('#encResult')).toHaveText('Signed with PS256.');
+  await page.locator('#encOpen').click();
+  await expect(page.locator('#status')).toHaveAttribute('data-state', 'verified');
   expect(errors).toEqual([]);
 });

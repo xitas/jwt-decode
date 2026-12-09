@@ -49,9 +49,14 @@
           </button>
         </div>
       </div>
-      <p>Paste a JSON Web Token to read its header, payload and claims, and check its signature. Everything happens in your browser, so the token is never sent anywhere.</p>
+      <p>Paste a JSON Web Token to read its header, payload and claims, and check its signature, or make one in Encode mode. Everything happens in your browser, so tokens and keys are never sent anywhere.</p>
+      <div class="modes" role="tablist" aria-label="Mode">
+        <button type="button" role="tab" id="tabDecode" data-mode="decode" aria-selected="true" aria-controls="decodeView">Decode</button>
+        <button type="button" role="tab" id="tabEncode" data-mode="encode" aria-selected="false" aria-controls="encodeView" tabindex="-1">Encode</button>
+      </div>
     </header>
 
+    <div id="decodeView" class="view" role="tabpanel" aria-labelledby="tabDecode">
     <div id="status" class="status" role="status" aria-live="polite" data-state="empty">
       <span class="pill">Ready</span><span class="msg">Paste a token on the left to begin.</span>
     </div>
@@ -174,6 +179,135 @@
     <footer class="foot">
       Decoding only reads the token. It does not prove the token is genuine. Only a successful signature check does.
     </footer>
+    </div>
+
+    <!-- Encode mode: nothing typed, pasted or generated here is ever saved. -->
+    <div id="encodeView" class="view" role="tabpanel" aria-labelledby="tabEncode" hidden>
+      <div class="layout">
+        <div class="col">
+          <section class="pane" aria-labelledby="encHeaderLabel">
+            <div class="pane-head">
+              <label id="encHeaderLabel" class="title hdr" for="encHeader">Header</label>
+            </div>
+            <textarea id="encHeader" class="json-edit" rows="6" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="encHeaderMsg"></textarea>
+            <p id="encHeaderMsg" class="edit-msg"></p>
+          </section>
+
+          <section class="pane" aria-labelledby="encPayloadLabel">
+            <div class="pane-head">
+              <label id="encPayloadLabel" class="title pay" for="encPayload">Payload</label>
+            </div>
+            <div class="tools">
+              <div class="tool-row" role="group" aria-labelledby="encTplLabel">
+                <span id="encTplLabel" class="lbl">Template</span>
+                <button type="button" class="small" data-template="blank">Blank</button>
+                <button type="button" class="small" data-template="oidc">OpenID Connect ID token</button>
+                <button type="button" class="small" data-template="oauth">OAuth access token (RFC 9068)</button>
+              </div>
+              <div class="tool-row" role="group" aria-labelledby="encHelpLabel">
+                <span id="encHelpLabel" class="lbl">Set claim</span>
+                <button type="button" class="small" data-helper="iat-now">iat = now</button>
+                <button type="button" class="small" data-helper="exp-15m">exp = now + 15 min</button>
+                <button type="button" class="small" data-helper="exp-1h">exp = now + 1 hour</button>
+                <button type="button" class="small" data-helper="exp-1d">exp = now + 1 day</button>
+                <button type="button" class="small" data-helper="nbf-now">nbf = now</button>
+                <button type="button" class="small" data-helper="jti">New jti</button>
+              </div>
+              <p class="hint">A template replaces both editors. The claim buttons change only their claim and keep the rest as typed.</p>
+            </div>
+            <textarea id="encPayload" class="json-edit" rows="14" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="encPayloadMsg"></textarea>
+            <p id="encPayloadMsg" class="edit-msg"></p>
+          </section>
+        </div>
+
+        <div class="col">
+          <section class="pane" aria-labelledby="encKeyTitle">
+            <div class="pane-head">
+              <h2 id="encKeyTitle" class="title">Algorithm and key</h2>
+              <button id="encClearKeys" type="button">Clear keys</button>
+            </div>
+            <div class="verify">
+              <div class="encoding">
+                <label for="encAlg">Algorithm</label>
+                <select id="encAlg">
+                  <optgroup label="HMAC with a shared secret">
+                    <option value="HS256" selected>HS256</option><option value="HS384">HS384</option><option value="HS512">HS512</option>
+                  </optgroup>
+                  <optgroup label="RSA">
+                    <option value="RS256">RS256</option><option value="RS384">RS384</option><option value="RS512">RS512</option>
+                  </optgroup>
+                  <optgroup label="RSA-PSS">
+                    <option value="PS256">PS256</option><option value="PS384">PS384</option><option value="PS512">PS512</option>
+                  </optgroup>
+                  <optgroup label="ECDSA">
+                    <option value="ES256">ES256</option><option value="ES384">ES384</option><option value="ES512">ES512</option>
+                  </optgroup>
+                  <optgroup id="encEdGroup" label="EdDSA">
+                    <option value="EdDSA">EdDSA (Ed25519)</option>
+                  </optgroup>
+                  <optgroup label="Unsigned">
+                    <option value="none">none</option>
+                  </optgroup>
+                </select>
+              </div>
+              <p id="encKeyNote" class="key-note">Use test keys only. Keys are kept in memory while the page is open, and never saved or sent.</p>
+              <p id="encNoneWarn" class="vresult" data-state="info" hidden>Tokens with alg none have no signature. A server must never accept them.</p>
+
+              <div id="encSecretBox" class="key-box">
+                <label class="lbl" for="encSecret">Secret</label>
+                <textarea id="encSecret" class="key-input" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="encKeyNote" placeholder="Enter a secret, or generate one"></textarea>
+                <div class="encoding">
+                  <label for="encSecretEncoding">Secret encoding</label>
+                  <select id="encSecretEncoding">
+                    <option value="text" selected>Text</option>
+                    <option value="base64">Base64 (standard or URL-safe)</option>
+                    <option value="hex">Hex</option>
+                  </select>
+                  <button id="encGenSecret" type="button" class="small">Generate a strong secret</button>
+                </div>
+                <ul id="encSecretWarn" class="findings" aria-live="polite" hidden></ul>
+              </div>
+
+              <div id="encKeyBox" class="key-box" hidden>
+                <label class="lbl" for="encKey">Private key (PKCS#8 PEM or JWK)</label>
+                <textarea id="encKey" class="key-input" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="encKeyNote" placeholder="-----BEGIN PRIVATE KEY-----&#10;...&#10;-----END PRIVATE KEY-----"></textarea>
+                <div class="encoding">
+                  <button id="encGenKey" type="button" class="small">Generate a key pair</button>
+                  <label class="check"><input type="checkbox" id="encKid"> Set the header's kid from the key's thumbprint</label>
+                </div>
+                <div id="encKeyInfo" class="key-details" hidden></div>
+              </div>
+              <p id="encKeyMsg" class="vresult" data-state="idle" aria-live="polite" hidden></p>
+            </div>
+          </section>
+
+          <section class="pane" aria-labelledby="encTokenTitle">
+            <div class="pane-head">
+              <h2 id="encTokenTitle" class="title">Encoded token</h2>
+              <span class="actions">
+                <button id="encOpen" class="small" type="button" disabled>Open in Decode</button>
+                <button id="encCopy" class="small" type="button" disabled>Copy</button>
+              </span>
+            </div>
+            <p id="encParts" class="parts enc-parts" role="group" aria-labelledby="encTokenTitle"></p>
+            <p class="parts-legend" aria-hidden="true"><span class="h">Header</span> <span class="p">Payload</span> <span class="g">Signature</span></p>
+            <p id="encResult" class="vresult enc-result" data-state="idle" aria-live="polite"></p>
+          </section>
+
+          <section class="pane" aria-labelledby="encChecksTitle">
+            <div class="pane-head">
+              <h2 id="encChecksTitle" class="title">Security checks</h2>
+            </div>
+            <div class="checks">
+              <ul id="encFindings" class="findings" aria-live="polite">
+                <li class="empty">Make a token to run the checks.</li>
+              </ul>
+              <p class="hint">These checks look for common problems. They don't prove a token is safe.</p>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
   </main>
 
   <!--

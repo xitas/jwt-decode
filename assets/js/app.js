@@ -1,7 +1,7 @@
 /*
  * The page UI: reads the inputs, shows the results and wires up the buttons.
  * All decoding, checks and signature work is done by the other scripts.
- * No global. Needs: B64, Jwt, Claims, Checks, Keys, Highlight, Verify.
+ * No global. Needs: B64, Jwt, JsonText, Registry, Encode, Claims, Keys, Checks, Highlight, Verify.
  */
 (function () {
   'use strict';
@@ -67,26 +67,30 @@
    * A hidden label before each part names it for screen readers.
    */
   function renderParts(parts) {
-    el.parts.innerHTML = '';
+    fillParts(el.parts, parts);
+    showParts(true);
+  }
+
+  function fillParts(node, parts) {
+    node.innerHTML = '';
     const cls = ['h', 'p', 'g'];
     const names = ['Header: ', 'Payload: ', 'Signature: '];
     parts.forEach((p, i) => {
       const name = document.createElement('span');
       name.className = 'sr-only';
       name.textContent = names[i];
-      el.parts.appendChild(name);
+      node.appendChild(name);
       const span = document.createElement('span');
       span.className = cls[i];
       span.textContent = p;
-      el.parts.appendChild(span);
+      node.appendChild(span);
       if (i < 2) {
         const dot = document.createElement('span');
         dot.className = 'dot';
         dot.textContent = '.';
-        el.parts.appendChild(dot);
+        node.appendChild(dot);
       }
     });
-    showParts(true);
   }
 
   /*
@@ -178,13 +182,14 @@
   const LEVEL_NAMES = { high: 'High', medium: 'Medium', info: 'Info' };
 
   /* The Security checks list: each finding with its level as a word, or a note when there is nothing to show. */
-  function renderFindings(list, emptyText) {
-    el.findings.innerHTML = '';
+  function renderFindings(list, emptyText, target) {
+    const box = target || el.findings;
+    box.innerHTML = '';
     if (!list.length) {
       const li = document.createElement('li');
       li.className = 'empty';
       li.textContent = emptyText;
-      el.findings.appendChild(li);
+      box.appendChild(li);
       return;
     }
     list.forEach((f) => {
@@ -197,7 +202,7 @@
       text.className = 'text';
       text.textContent = f.text;
       li.append(level, text);
-      el.findings.appendChild(li);
+      box.appendChild(li);
     });
   }
 
@@ -682,6 +687,341 @@
   el.btnClear.addEventListener('click', () => { resetNested(); el.token.value = ''; el.key.value = ''; update(); el.token.focus(); });
   el.copyHeader.addEventListener('click', () => copyText(el.copyHeader, headerText, el.headerOut));
   el.copyPayload.addEventListener('click', () => copyText(el.copyPayload, payloadText, el.payloadOut));
+
+  /* ---------- Mode switch ---------- */
+  // Tabs: a click, or the arrow keys, Home and End on the focused tab.
+  const tabs = Array.from(document.querySelectorAll('[role="tab"][data-mode]'));
+  function setMode(mode, focus) {
+    for (const t of tabs) {
+      const on = t.dataset.mode === mode;
+      t.setAttribute('aria-selected', String(on));
+      t.tabIndex = on ? 0 : -1;
+      $(t.getAttribute('aria-controls')).hidden = !on;
+      if (on && focus) t.focus();
+    }
+    if (mode === 'encode') startEncode();
+  }
+  tabs.forEach((t, i) => {
+    t.addEventListener('click', () => setMode(t.dataset.mode));
+    t.addEventListener('keydown', (e) => {
+      const n = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+      if (n === undefined) return;
+      e.preventDefault();
+      setMode(tabs[(n + tabs.length) % tabs.length].dataset.mode, true);
+    });
+  });
+
+  /* ---------- Encode mode ---------- */
+  /*
+   * Builds a token from the Header and Payload text, live. The text is made
+   * compact without being parsed into numbers (Encode.compact), so every
+   * number stays exactly as typed. Secrets and private keys are only kept in
+   * these boxes and variables while the page is open: never saved, never
+   * sent, and cleared by Clear keys or when the page is closed.
+   */
+  const enc = {
+    header: $('encHeader'), payload: $('encPayload'), headerMsg: $('encHeaderMsg'), payloadMsg: $('encPayloadMsg'),
+    alg: $('encAlg'), edGroup: $('encEdGroup'), noneWarn: $('encNoneWarn'), clearKeys: $('encClearKeys'),
+    secretBox: $('encSecretBox'), secret: $('encSecret'), secretEncoding: $('encSecretEncoding'), genSecret: $('encGenSecret'), secretWarn: $('encSecretWarn'),
+    keyBox: $('encKeyBox'), key: $('encKey'), genKey: $('encGenKey'), kid: $('encKid'), keyInfo: $('encKeyInfo'), keyMsg: $('encKeyMsg'),
+    parts: $('encParts'), result: $('encResult'), copy: $('encCopy'), open: $('encOpen'), findings: $('encFindings')
+  };
+  let encStarted = false;
+  let encRun = 0;
+  let encToken = '';
+  let encCheckKey = { text: '', encoding: 'text' }; // the key Decode needs for this token: the secret, or the public PEM
+  let generated = null;  // the last generated pair, while its private key is in the box
+  let pubFor = null;     // { what, jwk, pem, thumb }: the public key of the key in the box
+
+  const signingKind = (alg) => (Keys.signingNeeds(alg) || {}).kind;
+  const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+  async function startEncode() {
+    if (encStarted) return;
+    encStarted = true;
+    applyTemplate('blank');
+    // EdDSA only where the browser can sign with Ed25519.
+    if (!(await Verify.ed25519Supported())) {
+      if (enc.alg.value === 'EdDSA') enc.alg.value = 'HS256';
+      enc.edGroup.remove();
+    }
+  }
+
+  /* Validates one editor: line and column for errors, and repeated keys. Returns true when it is a valid object. */
+  function checkEditor(area, msg, name) {
+    const r = Encode.check(area.value);
+    if (!r.ok) {
+      area.setAttribute('aria-invalid', 'true');
+      msg.dataset.state = 'bad';
+      msg.textContent = 'Line ' + r.line + ', column ' + r.column + ': ' + r.message;
+      return false;
+    }
+    area.removeAttribute('aria-invalid');
+    const notes = JsonText.duplicates(JsonText.parse(area.value)).map((d) =>
+      'The ' + name + ' has ' + d.count + ' ' + d.name + ' values. Different libraries may read different ones.');
+    if (name === 'header') {
+      const alg = JSON.parse(area.value).alg;
+      if (alg !== enc.alg.value) notes.push('The header\'s alg is ' + JSON.stringify(alg === undefined ? null : alg) + ', but the token is signed with ' + enc.alg.value + '.');
+    }
+    msg.dataset.state = notes.length ? 'warn' : 'ok';
+    msg.textContent = notes.length ? notes.join(' ') : 'Valid JSON.';
+    return true;
+  }
+
+  function setEncResult(state, text) {
+    enc.result.dataset.state = state;
+    enc.result.textContent = text;
+  }
+
+  function setKeyMsg(text) {
+    enc.keyMsg.hidden = !text;
+    enc.keyMsg.dataset.state = text ? 'info' : 'idle';
+    enc.keyMsg.textContent = text || '';
+  }
+
+  /* No token: the parts box says why, and Copy and Open are off. */
+  function noToken(text) {
+    encToken = '';
+    placeholder(enc.parts, 'The token appears here.');
+    enc.copy.disabled = enc.open.disabled = true;
+    setEncResult('idle', text);
+    renderFindings([], 'Make a token to run the checks.', enc.findings);
+  }
+
+  /* The signing key from the boxes: { key, check } or { problem }. */
+  function readSigningKey(alg) {
+    const kind = signingKind(alg);
+    if (kind === 'none') return { key: null, check: { text: '', encoding: 'text' } };
+    if (kind === 'secret') {
+      if (!enc.secret.value) return { problem: 'Enter a secret, or generate one.' };
+      try {
+        const secret = Keys.secretBytes(enc.secret.value, enc.secretEncoding.value);
+        if (!secret.length) return { problem: 'Enter a secret, or generate one.' };
+        return { key: { secret }, check: { text: enc.secret.value, encoding: enc.secretEncoding.value } };
+      } catch (e) {
+        if (e instanceof UserError) return { problem: e.message };
+        throw e;
+      }
+    }
+    try {
+      return { key: Keys.readPrivateKey(enc.key.value, alg) };
+    } catch (e) {
+      if (e instanceof UserError) return { problem: e.message };
+      throw e;
+    }
+  }
+
+  /* The public key of the private key in the box, worked out once per key and algorithm. */
+  async function publicOf(key, alg) {
+    const what = enc.key.value + '\u0000' + alg;
+    if (pubFor && pubFor.what === what) return pubFor;
+    const jwk = await Verify.publicJwkOf(key, alg);
+    const thumb = await Verify.thumbprint(jwk);
+    pubFor = { what, jwk, thumb, pem: Keys.toPem(Keys.jwkToSpki(jwk), 'PUBLIC KEY') };
+    return pubFor;
+  }
+
+  function showKindBoxes(alg) {
+    const kind = signingKind(alg);
+    enc.noneWarn.hidden = kind !== 'none';
+    enc.secretBox.hidden = kind !== 'secret';
+    enc.keyBox.hidden = kind === 'none' || kind === 'secret';
+  }
+
+  /* Short or well-known secrets, from the same checks Decode uses. */
+  function renderSecretWarnings(alg) {
+    const list = signingKind(alg) === 'secret'
+      ? Checks.secretStrength({ header: { alg } }, { key: enc.secret.value, keyEncoding: enc.secretEncoding.value })
+      : [];
+    enc.secretWarn.hidden = !list.length;
+    if (list.length) renderFindings(list, '', enc.secretWarn);
+    else enc.secretWarn.innerHTML = '';
+  }
+
+  /*
+   * What was understood from the private key, its thumbprint, and the keys to
+   * copy: after generating, the private key as PEM and JWK; always the public
+   * key as PEM, JWK and a one-key JWKS with kid set to the thumbprint.
+   * Redrawn only when the key or algorithm change, so open boxes stay open.
+   */
+  let keyInfoFor = null;
+  function renderEncKeyInfo(alg, info, pub) {
+    const what = pub ? pub.what : '';
+    if (what === keyInfoFor) return;
+    keyInfoFor = what;
+    const open = new Set(Array.from(enc.keyInfo.querySelectorAll('details[open] > summary'), (s) => s.textContent));
+    enc.keyInfo.innerHTML = '';
+    enc.keyInfo.hidden = !pub;
+    if (!pub) return;
+    const line = (...parts) => { const p = document.createElement('p'); p.append(...parts); enc.keyInfo.appendChild(p); };
+    const kind = { RSA: 'RSA private key, ' + info.bits + ' bits', EC: 'EC private key on ' + info.curve, OKP: (info.curve || 'Ed25519') + ' private key' }[info.type];
+    line('Understood: ' + kind + '.');
+    const t = document.createElement('code');
+    t.className = 'thumbprint';
+    t.dataset.random = '';
+    t.textContent = pub.thumb;
+    line('JWK thumbprint (SHA-256): ', t);
+    const outputs = [];
+    if (generated && enc.key.value === generated.privatePem) {
+      outputs.push(['Private key (PEM)', generated.privatePem], ['Private key (JWK)', JSON.stringify(generated.privateJwk, null, 2)]);
+    }
+    const kidJwk = Object.assign({}, pub.jwk, { kid: pub.thumb, use: 'sig', alg });
+    outputs.push(['Public key (PEM)', pub.pem], ['Public key (JWK)', JSON.stringify(pub.jwk, null, 2)], ['Public key set (JWKS)', JSON.stringify({ keys: [kidJwk] }, null, 2)]);
+    for (const [label, text] of outputs) {
+      const box = document.createElement('details');
+      box.className = 'convert';
+      box.open = open.has(label);
+      const summary = document.createElement('summary');
+      summary.textContent = label;
+      const pre = document.createElement('pre');
+      pre.dataset.random = '';
+      pre.textContent = text;
+      const copy = document.createElement('button');
+      copy.type = 'button';
+      copy.className = 'small';
+      copy.textContent = 'Copy';
+      copy.setAttribute('aria-label', label.replace(/^(.*) \((.*)\)$/, (m, what, form) => 'Copy the ' + what.toLowerCase() + ' as ' + form));
+      copy.addEventListener('click', () => copyText(copy, text, pre));
+      box.append(summary, pre, copy);
+      enc.keyInfo.appendChild(box);
+    }
+  }
+
+  /* Puts the kid from the key's thumbprint in the header, if asked, keeping the rest of the text. */
+  function setKid(thumb) {
+    if (!enc.kid.checked || !thumb || !Encode.check(enc.header.value).ok) return;
+    if (JSON.parse(enc.header.value).kid === thumb) return;
+    enc.header.value = Encode.setMember(enc.header.value, 'kid', JSON.stringify(thumb));
+  }
+
+  async function encode() {
+    const run = ++encRun;
+    const alg = enc.alg.value;
+    showKindBoxes(alg);
+    renderSecretWarnings(alg);
+    const read = readSigningKey(alg);
+    const kind = signingKind(alg);
+    const asymmetric = kind !== 'none' && kind !== 'secret';
+    // The key box's own message: why the key can't be used, if it can't.
+    const empty = kind === 'secret' ? !enc.secret.value : asymmetric && !enc.key.value.trim();
+    setKeyMsg(read.problem && !empty ? read.problem : '');
+    let pub = null;
+    if (asymmetric && read.key) {
+      try {
+        pub = await publicOf(read.key, alg);
+      } catch (e) {
+        if (run !== encRun) return;
+        if (!(e instanceof UserError)) throw e;
+        read.problem = e.message;
+        setKeyMsg(e.message);
+      }
+      if (run !== encRun) return;
+      read.check = pub ? { text: pub.pem, encoding: 'text' } : null;
+    }
+    renderEncKeyInfo(alg, read.key && read.key.info, pub);
+    if (pub) setKid(pub.thumb);
+
+    const headerOk = checkEditor(enc.header, enc.headerMsg, 'header');
+    const payloadOk = checkEditor(enc.payload, enc.payloadMsg, 'payload');
+    if (!headerOk || !payloadOk) { noToken('Fix the JSON in the ' + (headerOk ? 'payload' : 'header') + ' to make a token.'); return; }
+    if (read.problem) { noToken(read.problem); return; }
+    let token;
+    try {
+      token = await Verify.sign(Encode.compact(enc.header.value), Encode.compact(enc.payload.value), alg, read.key);
+    } catch (e) {
+      if (run !== encRun) return;
+      if (!(e instanceof UserError)) throw e;
+      noToken(e.message);
+      return;
+    }
+    if (run !== encRun) return;
+    encToken = token;
+    encCheckKey = read.check;
+    fillParts(enc.parts, token.split('.'));
+    enc.copy.disabled = enc.open.disabled = false;
+    setEncResult(kind === 'none' ? 'info' : 'ok', kind === 'none' ? 'Made a token with no signature (alg none).' : 'Signed with ' + alg + '.');
+    // The same checks as Decode, on the token as made.
+    const d = Jwt.decode(token);
+    renderFindings(d.error ? [] : Checks.findings(d, { key: encCheckKey.text, keyEncoding: encCheckKey.encoding, now: Date.now(), skew: 0 }), 'No problems found.', enc.findings);
+  }
+
+  let encTimer = null;
+  const encodeSoon = () => { clearTimeout(encTimer); encTimer = setTimeout(encode, 150); };
+
+  function applyTemplate(id) {
+    const t = Encode.template(id, nowSeconds(), Verify.uuid());
+    enc.header.value = Encode.setMember(t.header, 'alg', JSON.stringify(enc.alg.value));
+    enc.payload.value = t.payload;
+    encode();
+  }
+
+  /* Keys and secrets are forgotten: the boxes, the generated pair and the public key worked out from it. */
+  function clearKeys() {
+    enc.secret.value = '';
+    enc.key.value = '';
+    generated = null;
+    pubFor = null;
+  }
+
+  enc.header.addEventListener('input', encodeSoon);
+  enc.payload.addEventListener('input', encodeSoon);
+  enc.secret.addEventListener('input', encodeSoon);
+  enc.key.addEventListener('input', encodeSoon);
+  enc.secretEncoding.addEventListener('change', encode);
+  enc.kid.addEventListener('change', encode);
+  enc.alg.addEventListener('change', () => {
+    // The header's alg follows the choice.
+    const next = Encode.setMember(enc.header.value, 'alg', JSON.stringify(enc.alg.value));
+    if (next !== null) enc.header.value = next;
+    encode();
+  });
+  document.querySelectorAll('[data-template]').forEach((b) => b.addEventListener('click', () => applyTemplate(b.dataset.template)));
+  document.querySelectorAll('[data-helper]').forEach((b) => b.addEventListener('click', () => {
+    const next = Encode.applyHelper(enc.payload.value, b.dataset.helper, nowSeconds(), Verify.uuid());
+    if (next === null) { enc.payload.focus(); return; } // the payload's own message says what to fix
+    enc.payload.value = next;
+    encode();
+  }));
+  enc.genSecret.addEventListener('click', () => {
+    enc.secret.value = Verify.generateSecret(enc.alg.value.startsWith('HS') ? enc.alg.value : 'HS256');
+    enc.secretEncoding.value = 'base64';
+    encode();
+  });
+  enc.genKey.addEventListener('click', async () => {
+    const alg = enc.alg.value;
+    enc.genKey.disabled = true;
+    enc.genKey.textContent = 'Generating...';
+    try {
+      generated = await Verify.generateKeyPair(alg);
+      enc.key.value = generated.privatePem;
+    } catch (e) {
+      setKeyMsg('A key pair could not be made for ' + alg + ' in this browser.');
+      return;
+    } finally {
+      enc.genKey.disabled = false;
+      enc.genKey.textContent = 'Generate a key pair';
+    }
+    await encode();
+  });
+  enc.clearKeys.addEventListener('click', async () => {
+    clearKeys();
+    await encode();
+    setEncResult('idle', 'Keys cleared. ' + enc.result.textContent);
+  });
+  enc.copy.addEventListener('click', () => copyText(enc.copy, encToken, enc.parts));
+  /* Decode gets the token and the key to check it: the public key, never the private one, or the secret. */
+  enc.open.addEventListener('click', () => {
+    if (!encToken) return;
+    resetNested();
+    el.token.value = encToken;
+    el.key.value = encCheckKey.text;
+    el.encoding.value = encCheckKey.encoding;
+    setMode('decode');
+    update();
+    el.token.focus();
+  });
+  // Closing the tab forgets every key, also the one copied to Decode.
+  window.addEventListener('pagehide', () => { clearKeys(); el.key.value = ''; });
 
   /* ---------- Start ---------- */
   loadSample();

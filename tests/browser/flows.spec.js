@@ -32,8 +32,8 @@ test('paste and decode: header, payload, claims, parts and signature', async ({ 
   // The parts differ by more than color: underline style, a legend, and names for screen readers.
   const styles = await page.evaluate(() => ['h', 'p', 'g'].map((k) => getComputedStyle(document.querySelector('#parts span.' + k)).textDecorationStyle));
   expect(new Set(styles).size).toBe(3);
-  await expect(page.locator('.parts-legend')).toBeVisible();
-  await expect(page.locator('.parts-legend')).toHaveText('Header Payload Signature');
+  await expect(page.locator('#decodeView .parts-legend')).toBeVisible();
+  await expect(page.locator('#decodeView .parts-legend')).toHaveText('Header Payload Signature');
   await expect(page.locator('#parts .sr-only')).toHaveText(['Header: ', 'Payload: ', 'Signature: ']);
   expect(await page.locator('#parts').evaluate((el) => el.textContent.startsWith('Header: ' + el.querySelector('.h').textContent))).toBe(true);
   await expect(page.locator('#sigMeta')).toHaveText('256 bytes');
@@ -617,7 +617,7 @@ test('Security checks list findings by level, with words and icons, and importan
   expect(new Set(icons).size).toBe(3);
   expect(icons.every((c) => c && c !== 'none')).toBe(true);
   await expect(page.locator('#findings')).not.toContainText('abc123');
-  await expect(page.locator('.checks')).toContainText("These checks look for common problems. They don't prove a token is safe.");
+  await expect(page.locator('#decodeView .checks')).toContainText("These checks look for common problems. They don't prove a token is safe.");
   // None of these is important enough for the status line.
   await expect(page.locator('#status .alert')).toHaveCount(0);
 

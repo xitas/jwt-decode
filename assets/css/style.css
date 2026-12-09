@@ -292,6 +292,41 @@ pre .placeholder { color: var(--muted); font-family: var(--font-ui); font-size: 
 
 .foot { color: var(--muted); font-size: 12px; }
 
+/* Decode / Encode switch: tabs, the chosen one solid. */
+.modes { display: inline-flex; margin-top: 12px; border: 1px solid var(--line-strong); border-radius: 8px; padding: 2px; gap: 2px; background: var(--surface); }
+.modes button { height: 30px; min-width: 6.5em; border: 0; border-radius: 6px; color: var(--muted); background: transparent; }
+.modes button:hover { color: var(--fg); background: var(--surface-2); }
+.modes button[aria-selected="true"] { color: var(--solid-fg); background: var(--solid); }
+.view { display: flex; flex-direction: column; gap: 14px; }
+
+/* Encode mode */
+.json-edit { display: block; padding: 12px; resize: vertical; min-height: 120px; white-space: pre; overflow: auto; }
+#encPayload { min-height: 240px; }
+.edit-msg { margin: 0; padding: 6px 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.edit-msg:empty { display: none; }
+.edit-msg[data-state="bad"], .edit-msg[data-state="warn"] { color: var(--fg); background: var(--surface-2); font-weight: 500; }
+.edit-msg[data-state="bad"]::before, .edit-msg[data-state="warn"]::before { content: "\26A0\FE0E" / ""; margin-right: 0.4em; }
+.edit-msg[data-state="ok"]::before { content: "\2713" / ""; margin-right: 0.4em; }
+.tools { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--line); }
+.tool-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tool-row .lbl { min-width: 5.5em; }
+.key-box { display: flex; flex-direction: column; gap: 8px; }
+.key-input {
+  height: auto; padding: 10px; resize: vertical;
+  background: var(--bg); border: 1px solid var(--line-strong); border-radius: 6px;
+  white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all;
+}
+.key-note { margin: 0; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 6px; font-size: 13px; }
+.key-note::before { content: "\26A0\FE0E" / ""; margin-right: 0.4em; }
+.check { display: inline-flex; align-items: center; gap: 6px; font-weight: 400 !important; }
+.check input { margin: 0; width: 16px; height: 16px; accent-color: var(--solid); }
+.check input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.enc-parts { border-top: 0; min-height: 44px; max-height: 260px; }
+.enc-parts .placeholder { color: var(--muted); font-family: var(--font-ui); }
+.enc-result { margin: 0 12px 12px; }
+.enc-result[data-state="idle"]:empty { display: none; }
+button:disabled { cursor: default; color: var(--muted); border-color: var(--line); background: var(--surface); }
+
 @media (max-width: 860px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
   #token { height: 150px; }
