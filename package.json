@@ -7,10 +7,13 @@
     "test": "node --test \"tests/unit/**/*.test.js\"",
     "test:slow": "node --test \"tests/slow/**/*.test.js\"",
     "test:browser": "playwright test",
-    "serve": "node tools/serve.js"
+    "serve": "node tools/serve.js",
+    "icons": "node tools/make-icons.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
-    "jose": "^6.3.1"
+    "@resvg/resvg-js": "^2.6.2",
+    "jose": "^6.3.1",
+    "pngjs": "^7.0.0"
   }
 }
