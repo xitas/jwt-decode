@@ -12,7 +12,11 @@ npx playwright install chromium firefox
 | `npm test` | Unit tests for everything in `assets/js` except `app.js`, in Node. A few seconds. |
 | `npm run test:slow` | Thousands of random tokens, and every key type against every algorithm. |
 | `npm run test:browser` | Browser tests in Chromium and Firefox. Add `-- --project=chromium` for one browser. |
-| `npm run serve` | Serves the site at `http://127.0.0.1:8000/`. Paths are case-sensitive, as on GitHub Pages. |
+| `npm run serve` | Serves the site at `http://127.0.0.1:8000/` and, as on GitHub Pages, at `/jwt-decode/`. Paths are case-sensitive, as on GitHub Pages. |
+| `npm run build-sw` | Writes each app file's hash and a new cache version into `sw.js`. Run it after changing any file the page loads; `tests/unit/sw.test.js` fails until you do. |
+| `npm run icons` | Draws the app icons from `tools/make-icons.js` and writes their `<head>` links. Then run `npm run build-sw`. |
+
+The browser tests block the service worker, so every test sees the files as they are on disk. Only `offline.spec.js` (going offline and reloading), `update.spec.js` (publishing a new version into a served copy of the site) and `install.spec.js` (installability, Install app, shortcuts and opened files) let it run, and they open the app at `/jwt-decode/`, as on GitHub Pages.
 
 ## Fixtures and the baseline
 

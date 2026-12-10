@@ -35,14 +35,18 @@ A JSON Web Token decoder built with plain HTML, CSS and JavaScript. Paste a toke
   - a generated strong secret, or a generated key pair shown as PEM, JWK and a one-key JWKS whose `kid` is its thumbprint
   - **Open in Decode** passes the token and the public key (never the private key) to Decode, where it shows as verified
 - **Light and dark** themes: follow your system setting, or pick one with the switch at the top
+- **Install it and use it offline**, with shortcuts to Decode and Encode; the installed app opens `.jwt` and `.txt` files
 
 ## Project structure
 
 ```
 .
 ├── index.html            # Page markup; loads the scripts below in order
+├── manifest.webmanifest  # Installing: name, icons, shortcuts, files it opens
+├── sw.js                 # Service worker: keeps the app's own files for offline use
 ├── assets/
 │   ├── css/style.css     # Styles, light and dark
+│   ├── icons/            # App icons, made by tools/make-icons.js
 │   └── js/
 │       ├── base64url.js  # B64: Base64URL to bytes and back
 │       ├── jwt.js        # Jwt: split a token and decode its header and payload
@@ -54,15 +58,17 @@ A JSON Web Token decoder built with plain HTML, CSS and JavaScript. Paste a toke
 │       ├── keys.js       # Keys: every kind of key: PEM, certificates, JWK, JWKS, private keys for Encode
 │       ├── highlight.js  # Highlight: escaped JSON syntax highlighting
 │       ├── verify.js     # Verify: signatures, signing and key generation (Web Crypto)
+│       ├── pwa.js        # Pwa: rules for offline use, shortcuts and opened files
 │       ├── theme.js      # Theme: the System / Light / Dark switch
+│       ├── pwa-view.js   # PwaView: offline use, the update message, Install app
 │       └── app.js        # The page UI
 ├── tests/                # Unit tests (Node), slow tests and browser tests (Playwright)
-├── tools/                # Local server and test helpers
+├── tools/                # Local server, icon and service worker scripts, test helpers
 ├── docs/                 # Developer notes, see docs/testing.md
 └── LICENSE
 ```
 
-The scripts are plain scripts, not modules, so the page also works when opened straight from disk. Each one defines a single global, such as `Jwt` or `Claims`. Everything except `app.js` has no access to the page, so it can be tested in Node.
+The scripts are plain scripts, not modules, so the page also works when opened straight from disk. Each one defines a single global, such as `Jwt` or `Claims`. Everything except `app.js`, `theme.js` and `pwa-view.js` has no access to the page, so it can be tested in Node.
 
 ## Getting started
 
@@ -116,6 +122,22 @@ npm run test:browser                      # Chromium and Firefox, over http and 
 ```
 
 A bug that is found but not fixed yet is recorded as a test that is expected to fail: a `todo` unit test, or `test.fail()` in a browser test. These are reported but do not fail the run. There are none at the moment. GitHub Actions runs every suite on each push and pull request (`.github/workflows/test.yml`). See [docs/testing.md](docs/testing.md) for the fixtures, the recorded baseline and how to compare two versions of the page.
+
+## Install and offline use
+
+Opened at [xitas.github.io/jwt-decode](https://xitas.github.io/jwt-decode/), the page keeps its own files in your browser after the first visit, so it works without a connection: decoding, every key format, signature checks, Encode with key generation, the samples, nested tokens and JWE.
+
+- **Install:** choose **Install app** at the top, where your browser offers it (Chrome and Edge on desktop and Android). On iPhone and iPad, tap Share, then Add to Home Screen.
+- **Shortcuts:** right-click or long-press the installed app's icon for **Decode a token** and **Encode a token**.
+- **Opening files:** in the installed app on desktop Chrome and Edge, open a `.jwt` or `.txt` file with JWT Decoder. Its text is read in memory and decoded exactly like a paste.
+- **Updates:** when a new version is ready, the page says so, with **Reload** and **Not now**. It never reloads by itself. Reloading clears the token and keys on the page: they are never kept, not even for a reload.
+- **What is kept:** only the app's own files (the page, styles, scripts, icons and manifest), in a cache named `jwt-decode.offline.<version>`, and your theme choice. Never tokens, secrets or keys. There is no share target, so a token is never put in the page address.
+- Opened from disk (`file://`), the page works the same but without offline use or installing.
+
+**To remove the app and its cache:**
+
+- Installed app on desktop Chrome or Edge: open it, then choose the menu (⋮) and **Uninstall JWT Decoder**. On Android, long-press the icon and choose **Uninstall** or **Remove**. On iPhone and iPad, long-press the icon and choose **Remove App**.
+- The cache: in Chrome or Edge, open the page, then DevTools (F12), **Application**, **Storage**, and **Clear site data**. Or in the browser's settings, delete the site data for `xitas.github.io`. Note that `xitas.github.io` also hosts other apps, whose data this removes too; DevTools' **Application**, **Cache storage** lets you delete only the caches starting with `jwt-decode.`, and **Service workers** lets you unregister the one for `/jwt-decode/`.
 
 ## How it works
 
