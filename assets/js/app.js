@@ -1,7 +1,7 @@
 /*
  * The page UI: reads the inputs, shows the results and wires up the buttons.
  * All decoding, checks and signature work is done by the other scripts.
- * No global. Needs: B64, Jwt, JsonText, Registry, Encode, Claims, Keys, Checks, Highlight, Verify.
+ * No global. Needs: B64, Jwt, JsonText, Registry, Encode, Claims, Keys, Checks, Highlight, Verify, PwaView.
  */
 (function () {
   'use strict';
@@ -1060,4 +1060,5 @@
 
   /* ---------- Start ---------- */
   loadSample();
+  PwaView.init();
 })();

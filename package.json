@@ -8,7 +8,8 @@
     "test:slow": "node --test \"tests/slow/**/*.test.js\"",
     "test:browser": "playwright test",
     "serve": "node tools/serve.js",
-    "icons": "node tools/make-icons.js"
+    "icons": "node tools/make-icons.js",
+    "build-sw": "node tools/build-sw.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

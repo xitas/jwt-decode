@@ -5,7 +5,7 @@
 const { test, expect } = require('@playwright/test');
 const { build, FILE_URL, openApp, enterCase } = require('./capture.js');
 
-test('loads from file:// with no console errors or external requests, and verifies HS, RS, PS and ES', async ({ page }) => {
+test('loads from file:// with no service worker, console errors or external requests, and verifies HS, RS, PS and ES', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push('page error: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
@@ -28,5 +28,13 @@ test('loads from file:// with no console errors or external requests, and verifi
   await expect(page.locator('#encResult')).toHaveText('Signed with PS256.');
   await page.locator('#encOpen').click();
   await expect(page.locator('#status')).toHaveAttribute('data-state', 'verified');
+  // No service worker from disk, skipped quietly.
+  expect(await page.evaluate(async () => {
+    try {
+      return !!(navigator.serviceWorker && (navigator.serviceWorker.controller || await navigator.serviceWorker.getRegistration()));
+    } catch (e) {
+      return false;
+    }
+  })).toBe(false);
   expect(errors).toEqual([]);
 });

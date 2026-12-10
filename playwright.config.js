@@ -18,7 +18,10 @@ module.exports = defineConfig({
     timezoneId: 'UTC',
     // Kept in test-results/ only when a test fails; CI uploads them.
     trace: 'retain-on-failure',
-    screenshot: 'only-on-failure'
+    screenshot: 'only-on-failure',
+    // The service worker would serve kept files: only the offline, update and
+    // install tests allow it, with test.use({ serviceWorkers: 'allow' }).
+    serviceWorkers: 'block'
   },
   webServer: {
     command: 'node tools/serve.js ' + PORT,

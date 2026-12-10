@@ -328,8 +328,10 @@
       8. checks.js     Checks     security checks on a token        (needs B64, Claims, JsonText, Keys)
       9. highlight.js  Highlight  escaped JSON highlighting
      10. verify.js     Verify     Web Crypto: verify, sign, keys    (needs B64, Keys)
-     11. theme.js      Theme      the System / Light / Dark switch  (page UI)
-     12. app.js        (none)     the page UI                       (needs 1 to 10)
+     11. pwa.js        Pwa        installed and offline app rules
+     12. theme.js      Theme      the System / Light / Dark switch  (page UI)
+     13. pwa-view.js   PwaView    offline use, updates, install     (page UI, needs 11)
+     14. app.js        (none)     the page UI                       (needs 1 to 13)
   -->
   <script src="assets/js/base64url.js" defer></script>
   <script src="assets/js/jwt.js" defer></script>
@@ -341,7 +343,9 @@
   <script src="assets/js/checks.js" defer></script>
   <script src="assets/js/highlight.js" defer></script>
   <script src="assets/js/verify.js" defer></script>
+  <script src="assets/js/pwa.js" defer></script>
   <script src="assets/js/theme.js" defer></script>
+  <script src="assets/js/pwa-view.js" defer></script>
   <script src="assets/js/app.js" defer></script>
 </body>
 </html>
