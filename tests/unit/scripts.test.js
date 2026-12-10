@@ -90,6 +90,8 @@ test('only verify.js uses Web Crypto, and nothing uses alert, confirm or prompt'
   for (const [file] of ORDER) {
     const src = fs.readFileSync(path.join(JS, file), 'utf8');
     if (file !== 'verify.js') assert.doesNotMatch(src, /crypto\.subtle/, file);
-    assert.doesNotMatch(src, /\b(alert|confirm|prompt)\s*\(/, file);
+    // The one allowed: the browser's own install offer, BeforeInstallPromptEvent.prompt(), after a click on Install app.
+    const calls = src.match(/[\w.]*\b(alert|confirm|prompt)\s*\(/g) || [];
+    assert.deepStrictEqual(calls.filter((c) => !(file === 'pwa-view.js' && c === 'offer.prompt(')), [], file);
   }
 });

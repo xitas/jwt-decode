@@ -1067,6 +1067,15 @@
       clearKeys();
       el.token.value = el.key.value = '';
       enc.header.value = enc.payload.value = '';
+    },
+    setMode: (mode) => setMode(mode),
+    // A file opened with the installed app: the same as pasting its text.
+    openToken(text) {
+      setMode('decode');
+      resetNested();
+      el.token.value = text;
+      update();
+      el.token.focus();
     }
   });
 })();

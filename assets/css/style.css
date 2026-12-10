@@ -326,6 +326,13 @@ pre .placeholder { color: var(--muted); font-family: var(--font-ui); font-size: 
 .enc-parts .placeholder { color: var(--muted); font-family: var(--font-ui); }
 .enc-result { margin: 0 12px 12px; }
 .enc-result[data-state="idle"]:empty { display: none; }
+/* Install app, beside the theme switch, and the note it and opened files may show. */
+.top-actions { display: flex; flex: none; align-items: center; gap: 8px; }
+.top .app-note { margin: 10px 0 0; padding: 8px 12px; max-width: none; color: var(--fg); border: 1px solid var(--line-strong); border-radius: 6px; font-size: 13px; overflow-wrap: anywhere; }
+.top .app-note:empty { display: none; }
+.app-note[data-kind="error"]::before { content: "\26A0\FE0E" / ""; margin-right: 0.4em; }
+.app-note[data-kind="ok"]::before { content: "\2713" / ""; margin-right: 0.4em; }
+
 /* A new version is ready: a bar at the bottom of the window, never in the way of the page. */
 .update-bar {
   position: fixed; z-index: 30; left: 50%; bottom: 16px; transform: translateX(-50%);
