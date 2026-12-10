@@ -103,6 +103,22 @@ test('HS with a generated secret, weak secrets warned, and editor errors with li
   await page.locator('#encHeader').fill('{"alg":"HS384","typ":"JWT"}');
   await expect(page.locator('#encHeaderMsg')).toHaveText('Valid JSON.');
 
+  // A hand-edited alg: Match the header chooses it, when the page can sign with it.
+  await page.locator('#encHeader').fill('{"alg":"HS512","typ":"JWT"}');
+  await expect(page.locator('#encHeaderMsg')).toContainText('The header\'s alg is "HS512", but the token is signed with HS384.');
+  const match = page.getByRole('button', { name: 'Match the header: sign with HS512' });
+  await match.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#encAlg')).toHaveValue('HS512');
+  await expect(page.locator('#encAlg')).toBeFocused();
+  await expect(page.locator('#encHeaderMsg')).toHaveText('Valid JSON.');
+  await expect(page.locator('#encResult')).toHaveText('Signed with HS512.');
+  await page.locator('#encHeader').fill('{"alg":"ES256K"}');
+  await expect(page.locator('#encHeaderMsg')).toHaveText('The header\'s alg is "ES256K", but the token is signed with HS512. This page can\'t sign with it.');
+  await expect(match).toHaveCount(0);
+  await page.locator('#encHeader').fill('{"alg":"HS384","typ":"JWT"}');
+  await page.locator('#encAlg').selectOption('HS384');
+
   await page.locator('#encOpen').click();
   await expect(page.locator('#secretEncoding')).toHaveValue('base64');
   await expect(page.locator('#status')).toHaveAttribute('data-state', 'verified');

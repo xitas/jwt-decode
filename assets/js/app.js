@@ -755,18 +755,44 @@
     if (!r.ok) {
       area.setAttribute('aria-invalid', 'true');
       msg.dataset.state = 'bad';
+      delete msg.dataset.text;
       msg.textContent = 'Line ' + r.line + ', column ' + r.column + ': ' + r.message;
       return false;
     }
     area.removeAttribute('aria-invalid');
     const notes = JsonText.duplicates(JsonText.parse(area.value)).map((d) =>
       'The ' + name + ' has ' + d.count + ' ' + d.name + ' values. Different libraries may read different ones.');
+    // A hand-edited alg: say so, and offer to choose it when this page can sign with it.
+    let match = null;
     if (name === 'header') {
       const alg = JSON.parse(area.value).alg;
-      if (alg !== enc.alg.value) notes.push('The header\'s alg is ' + JSON.stringify(alg === undefined ? null : alg) + ', but the token is signed with ' + enc.alg.value + '.');
+      if (alg !== enc.alg.value) {
+        const supported = typeof alg === 'string' && Array.from(enc.alg.options).some((o) => o.value === alg);
+        notes.push('The header\'s alg is ' + JSON.stringify(alg === undefined ? null : alg) + ', but the token is signed with ' + enc.alg.value + '.' +
+          (supported || alg === undefined ? '' : ' This page can\'t sign with it.'));
+        if (supported) match = alg;
+      }
     }
+    const text = notes.length ? notes.join(' ') : 'Valid JSON.';
+    // Redrawn only when it changes, so a focused button stays focused.
+    if (msg.dataset.text === text && msg.dataset.match === String(match)) return true;
+    msg.dataset.text = text;
+    msg.dataset.match = String(match);
     msg.dataset.state = notes.length ? 'warn' : 'ok';
-    msg.textContent = notes.length ? notes.join(' ') : 'Valid JSON.';
+    msg.textContent = text;
+    if (match) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'small match-alg';
+      b.textContent = 'Match the header';
+      b.setAttribute('aria-label', 'Match the header: sign with ' + match);
+      b.addEventListener('click', () => {
+        enc.alg.value = match;
+        enc.alg.focus(); // the button goes once the algorithm matches
+        encode();
+      });
+      msg.append(' ', b);
+    }
     return true;
   }
 

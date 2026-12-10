@@ -306,6 +306,7 @@ pre .placeholder { color: var(--muted); font-family: var(--font-ui); font-size: 
 .edit-msg:empty { display: none; }
 .edit-msg[data-state="bad"], .edit-msg[data-state="warn"] { color: var(--fg); background: var(--surface-2); font-weight: 500; }
 .edit-msg[data-state="bad"]::before, .edit-msg[data-state="warn"]::before { content: "\26A0\FE0E" / ""; margin-right: 0.4em; }
+.edit-msg .match-alg { margin-left: 4px; font-weight: 500; }
 .edit-msg[data-state="ok"]::before { content: "\2713" / ""; margin-right: 0.4em; }
 .tools { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--line); }
 .tool-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
