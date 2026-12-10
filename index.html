@@ -315,6 +315,15 @@
     </div>
   </main>
 
+  <!-- A new version is ready: offered, never loaded by itself (assets/js/pwa-view.js). -->
+  <div id="updateBar" class="update-bar" role="status" hidden>
+    <p><span id="updateText"></span> <span id="updateWarn"></span></p>
+    <span class="actions">
+      <button id="updateReload" type="button" class="small solid">Reload</button>
+      <button id="updateLater" type="button" class="small">Not now</button>
+    </span>
+  </div>
+
   <!--
     Plain scripts, not modules, so the page also works from file://.
     Each one defines a single global, and defer runs them in this order:

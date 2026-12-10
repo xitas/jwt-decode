@@ -21,11 +21,11 @@
 'use strict';
 
 // <files> written by tools/build-sw.js; do not edit by hand
-var VERSION = "b6af7a1b177f";
+var VERSION = "a7bd0a54b3c0";
 var FILES = {
-  "index.html": "e4f4c125630e2d90",
-  "assets/css/style.css": "130376db09a36e7a",
-  "assets/js/app.js": "f13ab6c968e1b7d2",
+  "index.html": "975f8d6b5c4e2f36",
+  "assets/css/style.css": "12a21d8d85b4c464",
+  "assets/js/app.js": "2eee9379ed7b85ba",
   "assets/js/base64url.js": "c54d0ca215b87df2",
   "assets/js/checks.js": "d15f6285b650ab34",
   "assets/js/claims.js": "0ddc5ac89ba8c7f7",
@@ -34,7 +34,7 @@ var FILES = {
   "assets/js/json.js": "6ca15942a30f3c87",
   "assets/js/jwt.js": "45ef4de17521dabe",
   "assets/js/keys.js": "58ff6d12afe1cd93",
-  "assets/js/pwa-view.js": "47409f19f5f40a28",
+  "assets/js/pwa-view.js": "c1435045002eae16",
   "assets/js/pwa.js": "1ddf759e70c261eb",
   "assets/js/registry.js": "a4b52a18bb221c5e",
   "assets/js/theme.js": "bd78d84fef2c4230",

@@ -1060,5 +1060,13 @@
 
   /* ---------- Start ---------- */
   loadSample();
-  PwaView.init();
+  // Before reloading into a new version, every token and key box is emptied: nothing is kept.
+  PwaView.init({
+    clearAll() {
+      resetNested();
+      clearKeys();
+      el.token.value = el.key.value = '';
+      enc.header.value = enc.payload.value = '';
+    }
+  });
 })();

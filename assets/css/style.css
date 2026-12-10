@@ -326,6 +326,22 @@ pre .placeholder { color: var(--muted); font-family: var(--font-ui); font-size: 
 .enc-parts .placeholder { color: var(--muted); font-family: var(--font-ui); }
 .enc-result { margin: 0 12px 12px; }
 .enc-result[data-state="idle"]:empty { display: none; }
+/* A new version is ready: a bar at the bottom of the window, never in the way of the page. */
+.update-bar {
+  position: fixed; z-index: 30; left: 50%; bottom: 16px; transform: translateX(-50%);
+  width: max-content; max-width: calc(100vw - 32px);
+  display: flex; align-items: center; gap: 8px 14px; padding: 10px 12px 10px 14px;
+  background: var(--surface); color: var(--fg); border: 1px solid var(--line-strong); border-radius: 8px;
+  font-size: 13px;
+}
+.update-bar p { margin: 0; }
+.update-bar #updateText { font-weight: 600; }
+button.solid { background: var(--solid); color: var(--solid-fg); border-color: var(--solid); }
+button.solid:hover { background: var(--solid); opacity: 0.9; }
+@media (max-width: 600px) {
+  .update-bar { left: 16px; right: 16px; transform: none; width: auto; flex-wrap: wrap; }
+}
+@media print { .update-bar { display: none; } }
 button:disabled { cursor: default; color: var(--muted); border-color: var(--line); background: var(--surface); }
 
 @media (max-width: 860px) {
