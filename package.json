@@ -10,7 +10,8 @@
     "serve": "node tools/serve.js",
     "icons": "node tools/make-icons.js",
     "build-sw": "node tools/build-sw.js",
-    "og-image": "node tools/make-og-image.js"
+    "og-image": "node tools/make-og-image.js",
+    "readme-media": "node tools/make-readme-media.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
