@@ -47,6 +47,16 @@ test('nothing else is listed: no tests, tools, README, license or development fi
   for (const f of ['README.md', 'LICENSE', 'package.json', 'sw.js']) assert.ok(!(f in listed()), f);
 });
 
+test('link previews, search files and the README\'s pictures are left out', () => {
+  const files = Object.keys(listed());
+  for (const f of ['og-image.png', 'robots.txt', 'sitemap.xml']) {
+    assert.ok(fs.existsSync(path.join(ROOT, f)), f);
+    assert.ok(!files.includes(f), f);
+  }
+  assert.ok(!files.some((f) => f.startsWith('docs/')), 'README media lives in docs/media');
+  assert.deepEqual(build.files().filter((f) => !f.startsWith('assets/')), ['index.html', 'manifest.webmanifest']);
+});
+
 test('the service worker only ever caches the listed files, under "jwt-decode." names', () => {
   // The only cache.put is at install, for each listed file under its own address.
   const puts = [...CODE.matchAll(/cache\.put\(([^,]+),/g)].map((m) => m[1].trim());

@@ -47,7 +47,10 @@ test('pure scripts each add exactly one global when run as classic scripts', () 
 
 test('the page links nothing outside the site', () => {
   const html = HTML;
-  const urls = [...html.matchAll(/\s(?:href|src)="([^"]+)"/g)].map((m) => m[1]);
+  // The one absolute address allowed: the canonical link to the site itself, which is never loaded.
+  const canonical = '<link rel="canonical" href="https://xitas.github.io/jwt-decode/">';
+  assert.equal(html.split(canonical).length, 2, 'one canonical link');
+  const urls = [...html.replace(canonical, '').matchAll(/\s(?:href|src)="([^"]+)"/g)].map((m) => m[1]);
   assert.ok(urls.length > 0);
   for (const u of urls) assert.doesNotMatch(u, /^(https?:)?\/\//, u);
   const css = fs.readFileSync(path.join(ROOT, 'assets', 'css', 'style.css'), 'utf8');
