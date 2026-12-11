@@ -250,15 +250,9 @@ The scripts are plain scripts, not modules, so the page also works when opened s
 
 ## Contributing
 
-Bug reports and ideas are welcome: [open an issue](https://github.com/xitas/jwt-decode/issues). Please never paste a real token, secret or private key into an issue; make a test one in Encode mode instead.
+Bug reports and ideas are welcome as [issues](https://github.com/xitas/jwt-decode/issues). Pull requests aren't accepted at the moment.
 
-For a change, open an issue first to talk it over. Pull requests should keep to how the project works:
-
-- Plain HTML, CSS and JavaScript, no frameworks, no build step and nothing loaded from other sites.
-- Nothing about a token or key is ever saved or sent.
-- Small commits, each with its tests; `npm test` and the related browser tests pass before each one; `npm run build-sw` after changing app files.
-- Never commit a private key, not even a test one: tests make their keys at run time.
-
+Please never paste a real token, secret or private key into an issue; make a test one in Encode mode instead.
 
 ## License
 
