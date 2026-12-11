@@ -662,7 +662,9 @@
   };
   document.addEventListener('mouseover', placeFrom);
   document.addEventListener('focusin', placeFrom);
-  document.addEventListener('scroll', () => document.querySelectorAll('.tip:hover, .tip:focus').forEach(placeTip), true);
+  // Scrolling hides an open tooltip rather than moving it along (moving it on scroll would lag, and
+  // Firefox warns about it); it shows again on the next hover or focus.
+  document.addEventListener('scroll', () => document.querySelectorAll('.tip:hover, .tip:focus').forEach((t) => t.classList.add('tip-closed')), true);
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     document.querySelectorAll('.tip:hover, .tip:focus').forEach((t) => t.classList.add('tip-closed'));

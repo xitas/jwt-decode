@@ -247,6 +247,12 @@ test('known keys explain themselves in a tooltip, by mouse and by keyboard', asy
   await page.locator('h1').hover();
   await exp.hover();
   await expect(tooltip).toBeVisible();
+  // Scrolling hides it rather than moving it along; the next hover shows it again.
+  await page.evaluate(() => { document.getElementById('payloadOut').dispatchEvent(new Event('scroll')); });
+  await expect(tooltip).toBeHidden();
+  await page.locator('h1').hover();
+  await exp.hover();
+  await expect(tooltip).toBeVisible();
   await page.locator('h1').hover();
 
   // Keyboard: Tab reaches the keys, focus shows the tooltip, Escape hides it.
