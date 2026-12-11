@@ -581,8 +581,25 @@
     el.token.value = sample.token;
     el.key.value = sample.key;
     el.encoding.value = sample.encoding;
+    sampleKey = { token: sample.token, key: sample.key, encoding: sample.encoding };
     update();
   }
+
+  /*
+   * The sample's key, while the key box still holds it as loaded. A different
+   * token pasted, dropped or opened from a file clears it, so that token isn't
+   * checked against the sample's secret ("Signature invalid"). A key the user
+   * typed or changed is never cleared, and typing in the token box (say, to
+   * change the sample and see the check fail) keeps the key.
+   */
+  let sampleKey = null;
+  function dropSampleKey() {
+    if (!sampleKey) return;
+    if (el.token.value.trim() === sampleKey.token) return;
+    if (el.key.value === sampleKey.key && el.encoding.value === sampleKey.encoding) el.key.value = '';
+    sampleKey = null;
+  }
+  const keyTouched = () => { sampleKey = null; };
 
   /* ---------- Copy ---------- */
   /*
@@ -613,10 +630,15 @@
 
   /* ---------- Events ---------- */
   let timer = null;
-  el.token.addEventListener('input', () => { resetNested(); clearTimeout(timer); timer = setTimeout(update, 150); });
+  el.token.addEventListener('input', (e) => {
+    resetNested();
+    if (e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop') dropSampleKey();
+    clearTimeout(timer);
+    timer = setTimeout(update, 150);
+  });
   el.openPayload.addEventListener('click', () => { if (cur && cur.innerToken) openNested('payload', cur.innerToken); });
-  el.key.addEventListener('input', () => { clearTimeout(el.key._t); el.key._t = setTimeout(verify, 200); });
-  el.encoding.addEventListener('change', verify);
+  el.key.addEventListener('input', () => { keyTouched(); clearTimeout(el.key._t); el.key._t = setTimeout(verify, 200); });
+  el.encoding.addEventListener('change', () => { keyTouched(); verify(); });
   el.skew.addEventListener('change', refreshTimes);
   el.checkAt.addEventListener('input', refreshTimes);
   el.checkNow.addEventListener('click', () => { el.checkAt.value = ''; refreshTimes(); });
@@ -1074,6 +1096,7 @@
       setMode('decode');
       resetNested();
       el.token.value = text;
+      dropSampleKey();
       update();
       el.token.focus();
     }

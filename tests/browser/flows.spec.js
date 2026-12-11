@@ -109,6 +109,61 @@ test('sample and Clear, by mouse and keyboard', async ({ page }) => {
   await expect(page.locator('#btnSample')).toHaveAttribute('aria-expanded', 'false');
 });
 
+/*
+ * Paste text into the token box as a person would: a real Ctrl+V in Chromium,
+ * a paste input event in Firefox (whose clipboard Playwright can't fill).
+ */
+async function pasteToken(page, browserName, context, text) {
+  await page.locator('#token').fill('');
+  await page.locator('#token').focus();
+  if (browserName === 'chromium') {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.evaluate((t) => navigator.clipboard.writeText(t), text);
+    await page.keyboard.press('ControlOrMeta+V');
+  } else {
+    await page.locator('#token').evaluate((box, t) => {
+      box.value = t;
+      box.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: t }));
+    }, text);
+  }
+}
+
+test('a pasted token is not checked against the sample\'s leftover secret, but a key the user changed stays', async ({ page, context, browserName }) => {
+  await openApp(page, '/');
+  const sampleKey = await page.locator('#key').inputValue();
+  const other = byName('hs256 valid').token;
+
+  // Typing in the token box (changing the sample) keeps the key: the check then fails, as it should.
+  await page.locator('#token').press('End');
+  await page.keyboard.type('x');
+  await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'bad');
+  await expect(page.locator('#key')).toHaveValue(sampleKey);
+
+  // Pasting another token while the key box still holds the sample's secret: the key box is cleared.
+  await pasteToken(page, browserName, context, other);
+  await expect(page.locator('#key')).toHaveValue('');
+  await expect(page.locator('#verifyResult')).toHaveText('Enter a key to check the signature.');
+  await expect(page.locator('#status .pill')).not.toHaveText('Signature invalid');
+
+  // A key the user typed or changed is never cleared, even if it started as the sample's.
+  await page.locator('#btnSample').click();
+  await page.getByRole('menuitem', { name: 'Clean sample' }).click();
+  await expect(page.locator('#status')).toHaveAttribute('data-state', 'verified');
+  await page.locator('#key').press('End');
+  await page.keyboard.press('Backspace');
+  const changed = await page.locator('#key').inputValue();
+  await pasteToken(page, browserName, context, other);
+  await expect(page.locator('#key')).toHaveValue(changed);
+  await expect(page.locator('#verifyResult')).toHaveAttribute('data-state', 'bad');
+  // Changing only the encoding counts as a change too.
+  await page.locator('#btnSample').click();
+  await page.getByRole('menuitem', { name: 'Clean sample' }).click();
+  await expect(page.locator('#status')).toHaveAttribute('data-state', 'verified');
+  await page.locator('#secretEncoding').selectOption('text');
+  await pasteToken(page, browserName, context, other);
+  await expect(page.locator('#key')).not.toHaveValue('');
+});
+
 test('pasting a key set (JWKS) picks the key by kid and says which one', async ({ page }) => {
   await openApp(page, '/');
   const c = byName('key set picked by kid'); // an RS256 token with kid "rsa-1"

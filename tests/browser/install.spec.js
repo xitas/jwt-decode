@@ -127,6 +127,8 @@ test('a .jwt file opened with the installed app is decoded like a paste; other f
   await expect(page.locator('#token')).toHaveValue('Bearer ' + c.token + '\n');
   await expect(page.locator('#token')).toBeFocused();
   await expect(page.locator('#status .pill')).toHaveText('Decoded');
+  // The start-up sample's secret, unchanged, isn't used for this token.
+  await expect(page.locator('#key')).toHaveValue('');
   // The same checks as a paste: the disguised "none" is flagged.
   await expect(page.locator('#status .alert')).toContainText('a disguised "none"');
   await expect(page.locator('#findings li[data-level="high"]').first()).toBeVisible();
