@@ -355,6 +355,8 @@ button:disabled { cursor: default; color: var(--muted); border-color: var(--line
   .layout { grid-template-columns: minmax(0, 1fr); }
   #token { height: 150px; }
 }
+/* Until the first token is drawn (index.html sets data-starting): invisible, but taking its space. */
+[data-starting] #decodeView .layout { visibility: hidden; }
 @media (max-width: 480px) {
   .claims { grid-template-columns: minmax(0, 1fr); }
   .claims dt { padding-bottom: 0; }

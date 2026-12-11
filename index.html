@@ -56,6 +56,9 @@
       } catch (e) { /* storage blocked: follow the system */ }
       if (t !== 'light' && t !== 'dark') t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       document.documentElement.setAttribute('data-theme', t);
+      // The Decode panes stay invisible (but keep their space) until the sample is drawn,
+      // so nothing jumps as it appears. app.js removes this; without scripts it is never set.
+      document.documentElement.setAttribute('data-starting', '');
     })();
   </script>
   <script>

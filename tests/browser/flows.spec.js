@@ -51,6 +51,9 @@ test('paste and decode: header, payload, claims, parts and signature', async ({ 
 
 test('sample and Clear, by mouse and keyboard', async ({ page }) => {
   await openApp(page, '/');
+  // The panes, invisible until the sample is drawn (so nothing jumps), are shown.
+  await expect(page.locator('html')).not.toHaveAttribute('data-starting');
+  await expect(page.locator('#decodeView .layout')).toHaveCSS('visibility', 'visible');
   // A strong secret made for this load: 32 random bytes as Base64URL.
   await expect(page.locator('#key')).toHaveValue(/^[A-Za-z0-9_-]{43}$/);
   await expect(page.locator('#secretEncoding')).toHaveValue('base64');

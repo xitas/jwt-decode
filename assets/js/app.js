@@ -1081,7 +1081,7 @@
   window.addEventListener('pagehide', () => { clearKeys(); el.key.value = ''; });
 
   /* ---------- Start ---------- */
-  loadSample();
+  loadSample().finally(() => document.documentElement.removeAttribute('data-starting'));
   // Before reloading into a new version, every token and key box is emptied: nothing is kept.
   PwaView.init({
     clearAll() {
