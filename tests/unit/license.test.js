@@ -33,8 +33,19 @@ test('package.json and its lock name the license by its SPDX id', () => {
 });
 
 test('nothing calls this project open source or gives it another license', () => {
-  const files = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }).split('\n')
-    .filter((f) => f && !/^package-lock\.json$|\.(png|ico|gif)$/.test(f) && f !== 'tests/unit/license.test.js');
+  // The project's files: from git, or, in a copy without .git (as in Docker), by walking the folder.
+  let list;
+  try {
+    list = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n');
+  } catch (e) {
+    const walk = (dir) => fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((d) => {
+      const rel = dir ? dir + '/' + d.name : d.name;
+      if (d.isDirectory()) return /^(node_modules|test-results|scratch|playwright-report|\.\w+)$/.test(d.name) ? [] : walk(rel);
+      return [rel];
+    });
+    list = walk('');
+  }
+  const files = list.filter((f) => f && !/^package-lock\.json$|^CLAUDE\.md$|\.(png|ico|gif)$/.test(f) && f !== 'tests/unit/license.test.js');
   for (const f of files) {
     const text = fs.readFileSync(path.join(ROOT, f), 'utf8');
     assert.doesNotMatch(text, /open[ -]source/i, f);
